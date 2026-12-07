@@ -1,4 +1,4 @@
-# DSK Database Platform
+# DSK DATABASE PLATFORM
 
 A modular cloud database platform project inspired by Supabase, Firebase, Neon and managed PostgreSQL services.
 
@@ -6,7 +6,7 @@ A modular cloud database platform project inspired by Supabase, Firebase, Neon a
 
 ## Product direction
 
-DSK Database Platform aims to provide:
+DSK DATABASE PLATFORM aims to provide:
 - Managed PostgreSQL projects and lifecycle operations.
 - Authentication, organizations, membership and role-based access control.
 - Row-level security and tenant isolation.
@@ -67,3 +67,12 @@ Database migration commands will be added with the control-plane schema mileston
 ## License
 
 No license has been selected yet. Until a LICENSE file is added, all rights are reserved.
+
+## Identity and ownership
+
+- The product's official name is **DSK DATABASE PLATFORM**.
+- The platform owner must be identified through a verified authentication identity; never invent or hardcode a personal owner ID.
+- The authentication provider's subject ID is an external identity, not the platform's internal primary key. Store a stable internal UUID and map it to the verified provider identity.
+- Organization, project, database, table, row and user IDs must be generated and scoped by the platform. They must not be copied from unrelated projects or assumed to belong to the owner.
+- Never commit passwords, access tokens, private keys or database connection secrets.
+
