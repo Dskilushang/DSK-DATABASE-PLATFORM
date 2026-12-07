@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: dsk-platform-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dsk_platform
+      POSTGRES_USER: dsk_platform
+      POSTGRES_PASSWORD: dsk_local_dev_only
+    ports:
+      - "5432:5432"
+    volumes:
+      - dsk_platform_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dsk_platform -d dsk_platform"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dsk_platform_pgdata:
