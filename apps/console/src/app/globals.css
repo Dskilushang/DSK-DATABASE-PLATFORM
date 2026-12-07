@@ -1,0 +1,12 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap");
+:root{color-scheme:dark;--bg:#080c12;--panel:#101923;--line:#20303c;--text:#eef5f7;--muted:#91a2ae;--accent:#54e0b1}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Manrope,system-ui,sans-serif}
+body{background-image:radial-gradient(ellipse at 75% 0%,rgba(37,180,143,.12),transparent 38%),linear-gradient(140deg,#080c12,#0b121b 60%,#091017)}
+.shell{max-width:1160px;margin:0 auto;padding:28px 30px 40px}.topbar{height:54px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:11px;font:500 12px "DM Mono",monospace;letter-spacing:.12em}.brand-mark{display:grid;place-items:center;width:29px;height:29px;border-radius:8px;background:var(--accent);color:#06120f;font-weight:800;font-size:17px}
+.status,.eyebrow,.number,.planned{font:11px "DM Mono",monospace;letter-spacing:.1em}.status{color:var(--accent);border:1px solid #245544;border-radius:30px;padding:7px 11px}
+.hero{padding:94px 0 58px;max-width:760px}.eyebrow{color:var(--accent)}h1{font-size:clamp(43px,7vw,76px);line-height:1.04;letter-spacing:-.065em;margin:20px 0}h1 span{color:#8da5b1}.intro{font-size:18px;line-height:1.7;color:var(--muted);max-width:640px}
+.notice{margin-top:30px;border:1px solid #365143;background:#11231e;padding:17px 19px;border-radius:10px;color:#b8cbc4;line-height:1.7;font-size:13px}.notice strong{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.capability{min-height:190px;border:1px solid var(--line);border-radius:12px;padding:22px;background:linear-gradient(145deg,rgba(19,31,42,.9),rgba(12,19,27,.8))}.number{color:var(--accent)}.capability h2{font-size:17px;margin:22px 0 8px}.capability p{font-size:13px;line-height:1.65;color:var(--muted);min-height:43px}.planned{display:inline-block;color:#82939e;font-size:9px;margin-top:12px}
+footer{border-top:1px solid var(--line);margin-top:42px;padding-top:20px;color:#71818b;font-size:11px}
+@media(max-width:760px){.shell{padding:18px}.hero{padding:70px 0 42px}.grid{grid-template-columns:1fr}.capability{min-height:0}.capability p{min-height:0}.brand{font-size:10px}.status{font-size:9px}}
