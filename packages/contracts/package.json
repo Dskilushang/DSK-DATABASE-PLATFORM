@@ -1,0 +1,14 @@
+{
+  "name": "@dsk-platform/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "echo 'Lint is configured at workspace level'",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node -e \"console.log('Contract tests are added with the first API resources')\""
+  },
+  "devDependencies": { "typescript": "^5.7.2" }
+}
