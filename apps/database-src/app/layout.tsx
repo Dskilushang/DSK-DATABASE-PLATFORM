@@ -49,6 +49,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 Guide
               </Link>
               <Link
+                href="/code"
+                className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-slate-800/60 hover:text-slate-100"
+              >
+                <span>💻</span>
+                <span>Fichiers de code</span>
+              </Link>
+              <Link
                 href="/github"
                 className="flex items-center gap-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-purple-300 transition hover:bg-purple-500/20 hover:text-purple-100"
               >
@@ -57,12 +64,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 </svg>
                 Publier sur GitHub
               </Link>
-              <Link
-                href="/api/health"
-                className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-slate-800/60 hover:text-slate-100"
+              <a
+                href="/api/download"
+                download="baselibre.zip"
+                className="btn btn-primary px-3.5 py-1.5 text-xs font-semibold shadow-md shadow-emerald-500/20"
+                title="Télécharger l'archive ZIP complète du projet"
               >
-                Statut
-              </Link>
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Télécharger ZIP
+              </a>
               <span className="ml-2 hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 sm:inline">
                 100 % gratuit
               </span>
