@@ -1,6 +1,6 @@
 # Product roadmap
 
-Roadmap items are planned until implementation and verification are recorded. The PostgreSQL data-plane CI smoke test has passed on this branch; current coverage includes provisioning, authorization, credential rotation, recovery after a metadata-activation failure, and cleanup. This does not constitute production hosting, security or operations approval.
+Roadmap items are planned until implementation and verification are recorded. The PostgreSQL data-plane CI smoke test has passed on this branch; current coverage includes provisioning, authorization, credential rotation, recovery after a metadata-activation failure, and cleanup. Amazon RDS for PostgreSQL is selected as the initial production data-plane target, but no AWS environment has been provisioned or validated yet. This does not constitute production hosting, security or operations approval.
 
 ## Phase 0 — Foundation
 
@@ -31,7 +31,8 @@ Roadmap items are planned until implementation and verification are recorded. Th
 - [x] Issue project-specific credentials once, rotate them, and keep their passwords out of control-plane metadata.
 - [x] Add and execute the PostgreSQL 17 CI smoke test for database isolation, least-privilege roles, authorization, credential rotation, activation-failure recovery and resource cleanup.
 - [ ] Expand failure-injection and recovery coverage across the remaining provisioning and destructive lifecycle steps; review operational recovery procedures.
-- [ ] Select and implement a production hosting/provisioning provider; add private networking, pooling, quotas and managed secrets.
+- [x] Select Amazon RDS for PostgreSQL as the initial production data-plane target; keep Supabase for authentication only.
+- [ ] Provision and validate a private staging RDS environment; implement production networking, managed secrets, pooling, quotas and the provider-specific provisioning checks.
 - [ ] Implement customer-schema migration workflows and a SQL/API gateway.
 - [ ] Add durable provisioning jobs, retries, reconciliation, deletion and credential revocation workflows.
 - [ ] Add cross-tenant isolation coverage for all customer-data access paths.
