@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: dsk_platform
       POSTGRES_PASSWORD: dsk_local_dev_only
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - dsk_platform_pgdata:/var/lib/postgresql/data
     healthcheck:

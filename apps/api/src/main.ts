@@ -1,13 +1,16 @@
 import "reflect-metadata";
-import { ValidationPipe } from "@nestjs/common";
+import { Logger, ValidationPipe } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { cors: false });
+  const config = app.get(ConfigService);
+
   app.setGlobalPrefix("v1");
   app.enableCors({
-    origin: process.env.CORS_ORIGIN?.split(",") ?? ["http://localhost:3000"],
+    origin: config.getOrThrow<string>("CORS_ORIGIN").split(","),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   });
@@ -18,9 +21,13 @@ async function bootstrap(): Promise<void> {
       transform: true,
     }),
   );
+  app.enableShutdownHooks();
 
-  const port = Number(process.env.API_PORT ?? 4000);
-  await app.listen(port, "0.0.0.0");
+  await app.listen(config.getOrThrow<number>("API_PORT"), "0.0.0.0");
 }
 
-void bootstrap();
+const logger = new Logger("Bootstrap");
+void bootstrap().catch((error: unknown) => {
+  logger.error("API startup failed", error instanceof Error ? error.stack : String(error));
+  process.exitCode = 1;
+});
