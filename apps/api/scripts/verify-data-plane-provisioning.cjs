@@ -413,7 +413,7 @@ async function main() {
 main().catch((error) => {
   console.error(error);
   console.log(
-    `::error title=Data-plane PostgreSQL smoke test::${sanitizeErrorForAnnotation(error)}`,
+    `::error title=Data-plane PostgreSQL smoke test::${sanitizeErrorForAnnotation(error?.cause ?? error)}`,
   );
   process.exitCode = 1;
 });

@@ -85,6 +85,7 @@ export class ProjectDatabaseService {
       );
       throw new ServiceUnavailableException(
         "The project database could not be provisioned",
+        { cause: error },
       );
     }
   }

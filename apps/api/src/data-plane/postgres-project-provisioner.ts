@@ -264,8 +264,8 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
                 SELECT 1 FROM pg_auth_members AS memberships
                 WHERE memberships.roleid = r.oid
                   AND memberships.member <> (
-                    SELECT current_role.oid FROM pg_roles AS current_role
-                    WHERE current_role.rolname = current_user
+                    SELECT provisioner_role.oid FROM pg_roles AS provisioner_role
+                    WHERE provisioner_role.rolname = current_user
                   )
               ) AS has_external_members
        FROM pg_roles AS r
