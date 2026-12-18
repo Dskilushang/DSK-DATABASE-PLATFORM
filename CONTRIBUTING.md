@@ -1,6 +1,7 @@
 # Contributing
 
 ## Workflow
+
 - Work on a short-lived feature branch.
 - Keep pull requests focused and reviewable.
 - Never commit credentials, customer data or production dumps.
@@ -11,7 +12,8 @@
 ## Before opening a pull request
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
@@ -20,4 +22,5 @@ pnpm build
 If a command is not configured yet, record that gap rather than reporting it as passed.
 
 ## Commit conventions
+
 Use conventional commit prefixes: feat, fix, docs, test, refactor, chore, security.

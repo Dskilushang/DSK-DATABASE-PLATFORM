@@ -2,7 +2,8 @@
 
 The following is a proposed logical model, not a deployed schema.
 
-- users: identity-provider subject, email metadata, status, timestamps.
+- users: DSK-generated UUID primary key, status, timestamps.
+- user_identities: internal user UUID, provider name, external provider subject, verified email metadata; unique on (provider, provider subject).
 - organizations: display name, slug, owner reference, timestamps.
 - organization_members: organization, user, role, invitation state.
 - projects: organization, name, region, lifecycle state, plan reference.
@@ -14,7 +15,9 @@ The following is a proposed logical model, not a deployed schema.
 - usage_daily: project, metric, quantity, aggregation date.
 
 ## Data integrity
+
 Use UUID primary keys, foreign keys, unique constraints for slugs within their parent scope, explicit lifecycle enums and indexes for authorization lookups. Define retention and erasure behavior before collecting personal data.
 
 ## Tenant data
+
 Customer tables belong in the data plane, not in a generic JSONB record store in the control-plane database. Provisioning must create isolated credentials and enforce network and authorization boundaries.
