@@ -4,7 +4,7 @@
 
 The first control-plane migration is in `apps/api/migrations/1797595916052_control-plane-v1.sql`; its data model is described in [`DATA-MODEL.md`](DATA-MODEL.md). The migration creates DSK users and external identity mappings, organizations and memberships, and projects and project memberships. It does not seed an owner or any user data. The API never runs migrations automatically on startup.
 
-CI is configured to start a temporary PostgreSQL 17 service, apply the migration, check schema constraints and relationships, roll it back, and verify the rollback. This exercises the migration workflow without touching a developer or production database.
+CI starts a temporary PostgreSQL 17 service, applies the migration, checks schema constraints and relationships, rolls it back, and verifies the rollback. The latest run for this change passed; the workflow never touches a developer or production database.
 
 ## Local setup
 
