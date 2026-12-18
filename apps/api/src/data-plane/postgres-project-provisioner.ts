@@ -284,9 +284,6 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
         await client.query(
           `COMMENT ON ROLE ${roleIdentifier} IS ${quoteLiteral(roleMarker)}`,
         );
-        await client.query(
-          `GRANT ${roleIdentifier} TO CURRENT_USER WITH ADMIN OPTION`,
-        );
       } catch (error) {
         await client
           .query(`DROP ROLE IF EXISTS ${roleIdentifier}`)
@@ -314,7 +311,12 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
       );
     }
 
-    await client.query(`ALTER ROLE ${roleIdentifier} ${roleOptions}`);
+    // The role's least-privilege attributes were validated above. PostgreSQL
+    // requires extra privileges to alter REPLICATION or BYPASSRLS, so rotation
+    // must update only the credential.
+    await client.query(
+      `ALTER ROLE ${roleIdentifier} WITH PASSWORD ${quoteLiteral(password)}`,
+    );
   }
 
   private async ensureDatabase(
