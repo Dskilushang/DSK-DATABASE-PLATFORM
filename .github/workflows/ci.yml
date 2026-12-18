@@ -12,6 +12,20 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: dsk_platform_test
+          POSTGRES_USER: dsk_test
+          POSTGRES_PASSWORD: dsk_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dsk_test -d dsk_platform_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -22,6 +36,22 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Apply control-plane migration
+        run: pnpm db:migrate
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Verify migrated schema and constraints
+        run: pnpm db:verify-schema
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Roll back control-plane migration
+        run: pnpm db:migrate:down
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Verify migration rollback
+        run: pnpm db:verify-rollback
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
       - name: Lint
         run: pnpm lint
       - name: Typecheck

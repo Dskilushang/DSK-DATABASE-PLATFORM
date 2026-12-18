@@ -15,7 +15,7 @@ Roadmap items are planned until implementation and verification are recorded.
 ## Phase 1 — Control plane
 
 - [x] Configure and document an explicit migration runner (application schema still pending design review).
-- [ ] Approve the control-plane data model and create the initial migration.
+- [ ] Verify the v1 DSK identity, organization and project schema with PostgreSQL-backed CI (migration up/down and integrity checks).
 - [ ] Integrate Supabase Auth as the initial sign-in provider, mapped to stable DSK UUIDs.
 - [ ] Organizations, memberships and project authorization.
 - [ ] Audit events and request correlation.

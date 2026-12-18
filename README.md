@@ -25,7 +25,7 @@ The active pnpm workspace contains:
 - `apps/console`: Next.js console foundation (currently a product-status landing page).
 - `apps/api`: NestJS control-plane API with a PostgreSQL connection pool.
 - `packages/contracts`: shared API response types.
-- PostgreSQL: local control-plane dependency. The API verifies connectivity, and a separate migration runner is configured; no control-plane application schema or tenant provisioning exists yet.
+- PostgreSQL: local control-plane dependency. The API verifies connectivity, and the v1 control-plane schema covers identities, organizations and projects. Tenant database provisioning is not implemented.
 
 `apps/database-core` and `apps/database-src` are legacy prototypes intentionally excluded from the pnpm workspace. They are not part of the DSK platform runtime and must not be deployed or used with real data.
 
@@ -56,12 +56,13 @@ pnpm install --frozen-lockfile
 cp .env.example .env
 cp .env.migrations.example .env.migrations
 docker compose up -d
+pnpm db:migrate
 pnpm dev
 ```
 
 The root `.env` is read by the API. `pnpm dev` starts the API and console. The API serves `GET /v1/health` as a process-liveness check and `GET /v1/health/ready` as a PostgreSQL readiness check. `pnpm test` runs unit tests and does not require a running database.
 
-Migration tooling is configured as an explicit deployment step; no application schema or migration has been approved or created yet. Authentication, authorization and tenant provisioning are not implemented. Keep this foundation private and do not store customer data. See [database migration workflow](docs/DATABASE-MIGRATIONS.md) before using the runner.
+The v1 control-plane schema is applied through an explicit migration step; migrations are not run when the API starts. Supabase Auth integration, application authorization and tenant database provisioning are not implemented yet. Keep this foundation private and do not store customer data. See [database migration workflow](docs/DATABASE-MIGRATIONS.md) for apply, verification and rollback commands.
 
 ## Documentation
 
