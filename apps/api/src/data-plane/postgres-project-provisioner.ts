@@ -245,6 +245,7 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
       connection_limit: number;
       comment: string | null;
       has_membership: boolean;
+      has_external_members: boolean;
     }>(
       `SELECT r.rolcanlogin AS can_login,
               r.rolsuper AS is_superuser,
@@ -257,8 +258,16 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
               shobj_description(r.oid, 'pg_authid') AS comment,
               EXISTS (
                 SELECT 1 FROM pg_auth_members AS memberships
-                WHERE memberships.member = r.oid OR memberships.roleid = r.oid
-              ) AS has_membership
+                WHERE memberships.member = r.oid
+              ) AS has_membership,
+              EXISTS (
+                SELECT 1 FROM pg_auth_members AS memberships
+                WHERE memberships.roleid = r.oid
+                  AND memberships.member <> (
+                    SELECT current_role.oid FROM pg_roles AS current_role
+                    WHERE current_role.rolname = current_user
+                  )
+              ) AS has_external_members
        FROM pg_roles AS r
        WHERE r.rolname = $1`,
       [runtimeRoleName],
@@ -294,7 +303,8 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
       role.bypasses_rls ||
       role.inherits ||
       role.connection_limit !== CONNECTION_LIMIT ||
-      role.has_membership
+      role.has_membership ||
+      role.has_external_members
     ) {
       throw new Error(
         "Existing project runtime role is not a managed least-privilege role",

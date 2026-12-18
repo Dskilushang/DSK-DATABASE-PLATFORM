@@ -74,6 +74,16 @@ function setDatabase(urlString, databaseName) {
   return url.toString();
 }
 
+function sanitizeErrorForAnnotation(error) {
+  const message =
+    error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return message
+    .replace(/(postgres(?:ql)?:\/\/[^:/\s]+:)[^@\s/]+@/gi, "$1[redacted]@")
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
+}
+
 async function expectConnectionFailure(connectionString, expectedCode) {
   const client = new Client({
     connectionString,
@@ -327,12 +337,19 @@ async function main() {
     await secondClient.end();
     secondClient = undefined;
 
-    const rotated =
-      await projectDatabaseService.rotateProjectDatabaseCredentials(
+    let rotated;
+    try {
+      rotated = await projectDatabaseService.rotateProjectDatabaseCredentials(
         fixtures.ownerId,
         fixtures.organizationId,
         fixtures.projectIds[0],
       );
+    } catch (error) {
+      console.log(
+        `::error title=Credential rotation cause::${sanitizeErrorForAnnotation(error?.cause ?? error)}`,
+      );
+      throw error;
+    }
     await expectConnectionFailure(first.connectionString, "28P01");
     const rotatedClient = new Client({
       connectionString: rotated.connectionString,
@@ -395,13 +412,8 @@ async function main() {
 
 main().catch((error) => {
   console.error(error);
-  const message = (
-    error instanceof Error ? `${error.name}: ${error.message}` : String(error)
-  )
-    .replace(/(postgres(?:ql)?:\/\/[^:/\s]+:)[^@\s/]+@/gi, "$1[redacted]@")
-    .replace(/%/g, "%25")
-    .replace(/\r/g, "%0D")
-    .replace(/\n/g, "%0A");
-  console.log(`::error title=Data-plane PostgreSQL smoke test::${message}`);
+  console.log(
+    `::error title=Data-plane PostgreSQL smoke test::${sanitizeErrorForAnnotation(error)}`,
+  );
   process.exitCode = 1;
 });

@@ -122,6 +122,7 @@ export class ProjectDatabaseService {
       );
       throw new ServiceUnavailableException(
         "Project database credentials could not be rotated",
+        { cause: error },
       );
     }
   }
