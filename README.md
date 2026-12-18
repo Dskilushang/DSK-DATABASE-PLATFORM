@@ -29,7 +29,7 @@ The active pnpm workspace contains:
 
 `apps/database-core` and `apps/database-src` are legacy prototypes intentionally excluded from the pnpm workspace. They are not part of the DSK platform runtime and must not be deployed or used with real data.
 
-The control plane must never be confused with tenant data storage. A first database-per-project provisioning path and least-privilege project role now exist behind administrator-only API routes; this is not yet a production-ready database service. The PostgreSQL 17 CI integration workflow now validates provisioning, authorization, credential rotation, activation-failure recovery and cleanup. Amazon RDS for PostgreSQL is the selected initial data-plane target, pending staging validation; no AWS resources have been provisioned, and Supabase remains the authentication provider only. Private networking, customer SQL/API access, backups, restore procedures and full isolation review remain before customer databases can be offered.
+The control plane must never be confused with tenant data storage. A first database-per-project provisioning path and least-privilege project role now exist behind administrator-only API routes; this is not yet a production-ready database service. The PostgreSQL 17 CI integration workflow validates provisioning, authorization, credential rotation, activation-failure recovery and cleanup. No production provider is approved while the requirement is zero cloud spend: AWS RDS is not guaranteed to remain free, and no AWS resources have been provisioned. Supabase remains the authentication provider only. Private networking, customer SQL/API access, backups, restore procedures and full isolation review remain before customer databases can be offered.
 
 ## Engineering principles
 

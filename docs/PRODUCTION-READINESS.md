@@ -1,29 +1,31 @@
-# Production provider decision and readiness
+# Production provider and cost guardrail
 
-## Decision status
+## Current decision
 
-**Initial data-plane provider target: Amazon RDS for PostgreSQL.** This is an architecture choice for the first production preparation step, not evidence that an AWS environment has been provisioned or validated. Supabase remains the initial authentication provider only; do not create or modify a Supabase project for customer databases as part of this decision.
+The current requirement is **no cloud charges and no payment after a free trial**. Therefore, no paid production provider or cloud staging resource is approved. Amazon RDS for PostgreSQL is not guaranteed to remain free: eligibility, credits, included usage, and charges depend on the AWS account, region, and usage. Treat RDS as a paid service unless a current, account-specific estimate and terms prove otherwise and the account owner approves it.
 
-The current data-plane adapter connects to an operator-configured PostgreSQL maintenance database and uses PostgreSQL commands to create a database and restricted login role per DSK project. A managed PostgreSQL instance is a closer fit to that model than managing one Supabase project per DSK project, which would require a separate Supabase Management API adapter and a different project lifecycle.
+Supabase remains the initial authentication provider only. Do not create or modify a Supabase project for customer databases under this plan. The provider for production customer databases remains unselected.
 
-RDS must pass a staging privilege and behavior check before it is treated as a supported provider. In particular, verify the non-superuser provisioning role's `CREATEDB`/`CREATEROLE` behavior, role membership administration, database comments and ownership, and the `pg_terminate_backend` privilege required by cleanup.
+## No-cloud-cost development path
 
-## What is not decided or provisioned
+- Continue using the existing PostgreSQL 17 GitHub Actions service for disposable integration tests. It does not create an AWS database; GitHub usage is still subject to the repository owner's plan and included minutes.
+- Use the repository's local Docker Compose PostgreSQL for local development, if Docker is already available. This avoids a cloud database bill, though it still uses local hardware and electricity.
+- These options validate code and migrations; they are not a 24/7 production database service and do not provide production backups, availability, or customer hosting.
 
-- No AWS account, VPC, RDS instance, secret, or production endpoint has been created.
-- The AWS region is not selected. Choose it after reviewing customer locations, data-residency requirements, latency, service availability, and cost; no region is pre-approved.
-- The API hosting target, production budget, backup-retention period, and availability target remain open.
-- A shared RDS instance provides database/role separation, not per-project CPU or memory isolation. Quotas, connection limits, capacity planning, and a future cluster-sharding strategy are still required.
+## Free-tier warning
 
-## Preparation checklist
+Do not treat a trial, promotional credit, or advertised free tier as a guarantee of zero future charges. Limits and eligibility can change; overages, storage, backups, data transfer, or automatic upgrades may cost money. AWS Budgets can alert an account owner, but an alert by itself is not a hard spending cap.
 
-1. **Confirm account and region:** select an AWS account, region, expected pilot size, availability target, and monthly cost limit. Do not send credentials or secrets in chat.
-2. **Build a staging environment first:** provision PostgreSQL 17 in private subnets with no public database ingress. Permit access only from the API network and explicitly approved operator paths.
-3. **Separate identities and secrets:** keep control-plane runtime, migration, and data-plane provisioning credentials distinct. The provisioner must not be a PostgreSQL superuser; validate its exact RDS grants. Store credentials in a managed secret store and use TLS certificate verification (`sslmode=verify-full`).
-4. **Test provider compatibility:** add a separately gated staging smoke test rather than weakening the current loopback-only destructive CI test. Verify provisioning, cross-project denial, rotation, activation-failure recovery, cleanup, and the required session-termination permissions against RDS.
-5. **Set operational safeguards:** define per-project connection/resource quotas, alarms, log retention, backup retention, restore/PITR drills, maintenance windows, and incident ownership before a customer pilot.
-6. **Gate production launch:** complete security/isolation review, load testing, failure recovery, backup restoration, and an explicit review of the shared-cluster isolation limits.
+A production database that is permanently free, always available, backed up, and operationally supported cannot be assumed. If strict zero spend remains mandatory, keep production hosting deferred and use only local/CI testing until a provider's current terms are verified and approved. Self-hosting on existing hardware may avoid a provider invoice, but still has hardware, power, connectivity, security, and maintenance costs.
 
-## Deployment boundaries
+## Reconsidering a managed provider
 
-Keep `DATABASE_URL` for control-plane metadata separate from `DATA_PLANE_ADMIN_DATABASE_URL`; use a stable `DATA_PLANE_CLUSTER_ID`. Apply control-plane migrations as an explicit deployment step, not from API startup. The API remains disabled for data-plane provisioning until both data-plane settings are configured. See [authentication and environment configuration](AUTHENTICATION.md), the [security model](SECURITY.md), and the [database migration workflow](DATABASE-MIGRATIONS.md).
+If the platform later accepts a paid service, Amazon RDS for PostgreSQL is a candidate because the current adapter manages PostgreSQL databases and roles directly. Before any deployment:
+
+1. Compare the current account-specific monthly cost for instance, storage, backups, networking, and data transfer.
+2. Select an AWS account owner/payer and region based on customer location, data residency, latency, availability, and cost.
+3. Present the estimate and terms to the account owner and obtain explicit approval before creating resources.
+4. Validate PostgreSQL 17 compatibility in a disposable staging environment, including `CREATEDB`/`CREATEROLE`, role membership administration, database ownership/comments, cleanup, and `pg_terminate_backend` permissions.
+5. Use private networking, separate migration/provisioning/runtime identities, managed secrets, and TLS verification.
+
+No AWS account, VPC, RDS instance, secret, production endpoint, or Supabase customer-database project has been created. Never send passwords, access keys, or tokens in chat. See [authentication and environment configuration](AUTHENTICATION.md), the [security model](SECURITY.md), and the [database migration workflow](DATABASE-MIGRATIONS.md).
