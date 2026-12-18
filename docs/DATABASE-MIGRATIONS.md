@@ -1,10 +1,10 @@
 # Control-plane database migrations
 
-## Status
+## Current state
 
-The migration runner is configured, but there is **no application schema or migration yet**. `docs/DATA-MODEL.md` remains a proposal and is not authorization to create those tables. In particular, do not infer a platform owner, user, organization, or project from this scaffold.
+The first control-plane migration is in `apps/api/migrations/1797595916052_control-plane-v1.sql`; its data model is described in [`DATA-MODEL.md`](DATA-MODEL.md). The migration creates DSK users and external identity mappings, organizations and memberships, and projects and project memberships. It does not seed an owner or any user data. The API never runs migrations automatically on startup.
 
-Migrations are a deployment/release step and are never run automatically when the NestJS API starts. Customer database provisioning and customer data-plane schemas are separate work.
+CI starts a temporary PostgreSQL 17 service, applies the migration, checks schema constraints and relationships, rolls it back, and verifies the rollback. The latest run for this change passed; the workflow never touches a developer or production database.
 
 ## Local setup
 
@@ -16,33 +16,29 @@ cp .env.migrations.example .env.migrations
 docker compose up -d
 ```
 
-The API reads `DATABASE_URL` from `.env`. Migration commands read `MIGRATION_DATABASE_URL` from the separately ignored `.env.migrations` file, so the migration credential is not part of the API's normal runtime configuration. The local example reuses the Compose bootstrap account for convenience only; it is not a production role.
+The API reads `DATABASE_URL` from `.env`. Migration commands read `MIGRATION_DATABASE_URL` from the separately ignored `.env.migrations` file. The local example reuses the Compose bootstrap account for convenience only; it is privileged and must not be reused for shared or production data.
 
-## Workflow
-
-After the control-plane schema has been reviewed and approved, create a timestamped SQL migration:
-
-```bash
-pnpm db:migrate:create -- add_descriptive_migration_name
-```
-
-Replace the placeholder with a name; inspect and edit the generated file in `apps/api/migrations/`. SQL migrations use `-- Up Migration` and `-- Down Migration` sections. Review both directions, and never rewrite a migration that has already been applied to a shared environment; create a follow-up migration instead.
-
-Apply pending migrations explicitly:
+Apply the v1 schema explicitly:
 
 ```bash
 pnpm db:migrate
+pnpm db:verify-schema
 ```
 
-The runner uses PostgreSQL advisory locking and wraps all pending migrations in one transaction. It records applied migrations in `public.dsk_platform_migrations`. Even with no application migration files, invoking `db:migrate` creates that tracking table before reporting that there is nothing to run, so do not run it against an environment casually.
+The runner uses PostgreSQL advisory locking, wraps pending migrations in one transaction, and records applied migrations in `public.dsk_platform_migrations`. Even when there are no application migrations, `db:migrate` creates that tracking table before reporting that there is nothing to run.
+
+`db:verify-schema` performs transactional smoke checks for UUID defaults, identity uniqueness, organization ownership, project/org membership integrity, cascading revocation and timestamp triggers. It rolls back its test rows. Run it only against a database with the v1 migration applied.
+
+## Rollback
 
 For a local disposable database only, the previous migration can be rolled back with:
 
 ```bash
 pnpm db:migrate:down
+pnpm db:verify-rollback
 ```
 
-A production rollback can destroy or invalidate data. Prefer a reviewed forward-fix and a tested backup/restore plan; do not run `db:migrate:down` in production as routine recovery.
+The down migration removes the v1 application tables and functions. A production rollback can destroy or invalidate data. Prefer a reviewed forward-fix and a tested backup/restore plan; do not run `db:migrate:down` in production as routine recovery.
 
 ## Deployment and credentials
 

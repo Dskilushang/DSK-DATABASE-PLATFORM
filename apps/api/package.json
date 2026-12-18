@@ -9,6 +9,8 @@
     "db:migrate": "node-pg-migrate up --migrations-dir migrations --database-url-var MIGRATION_DATABASE_URL --envPath ../../.env.migrations --migrations-table dsk_platform_migrations --schema public --single-transaction --advisory-lock-mode fail",
     "db:migrate:down": "node-pg-migrate down --migrations-dir migrations --database-url-var MIGRATION_DATABASE_URL --envPath ../../.env.migrations --migrations-table dsk_platform_migrations --schema public --single-transaction --advisory-lock-mode fail",
     "db:migrate:create": "node-pg-migrate create --migrations-dir migrations --migration-file-language sql --migration-filename-format timestamp",
+    "db:verify-schema": "node scripts/verify-control-plane-schema.cjs",
+    "db:verify-rollback": "node scripts/verify-control-plane-rollback.cjs",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
     "test": "jest --config jest.config.cjs --runInBand"
