@@ -395,5 +395,13 @@ async function main() {
 
 main().catch((error) => {
   console.error(error);
+  const message = (
+    error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+  )
+    .replace(/(postgres(?:ql)?:\/\/[^:/\s]+:)[^@\s/]+@/gi, "$1[redacted]@")
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
+  console.log(`::error title=Data-plane PostgreSQL smoke test::${message}`);
   process.exitCode = 1;
 });
