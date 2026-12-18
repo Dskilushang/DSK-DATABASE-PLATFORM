@@ -284,6 +284,9 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
         await client.query(
           `COMMENT ON ROLE ${roleIdentifier} IS ${quoteLiteral(roleMarker)}`,
         );
+        await client.query(
+          `GRANT ${roleIdentifier} TO CURRENT_USER WITH ADMIN OPTION`,
+        );
       } catch (error) {
         await client
           .query(`DROP ROLE IF EXISTS ${roleIdentifier}`)
