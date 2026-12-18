@@ -123,7 +123,7 @@ async function main() {
 
     await client.query(
       `INSERT INTO public.dsk_organization_members (organization_id, user_id, role)
-       VALUES ($1, $2, 'owner'), ($3, $4, 'owner'), ($1, $5, 'member'), ($3, $5, 'member')`,
+       VALUES ($1, $2, 'owner'), ($3, $5, 'owner'), ($1, $4, 'member'), ($3, $4, 'member')`,
       [orgOneId, owner.id, orgTwoId, memberId, otherOrgMemberId],
     );
 
