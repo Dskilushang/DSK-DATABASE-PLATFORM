@@ -1,6 +1,6 @@
 # Product roadmap
 
-Roadmap items are planned until implementation and verification are recorded. Data-plane PostgreSQL provisioning code and PostgreSQL CI coverage have been added, but that new integration workflow has not yet been executed from this branch.
+Roadmap items are planned until implementation and verification are recorded. The PostgreSQL data-plane CI smoke test has passed on this branch; current coverage includes provisioning, authorization, credential rotation, recovery after a metadata-activation failure, and cleanup. This does not constitute production hosting, security or operations approval.
 
 ## Phase 0 — Foundation
 
@@ -29,8 +29,8 @@ Roadmap items are planned until implementation and verification are recorded. Da
 
 - [x] Add optional PostgreSQL cluster configuration and deterministic per-project database/runtime-role provisioning code.
 - [x] Issue project-specific credentials once, rotate them, and keep their passwords out of control-plane metadata.
-- [x] Add an ephemeral PostgreSQL CI smoke test for database isolation, least-privilege roles, authorization and credential rotation (execution is pending).
-- [ ] Execute and review the new PostgreSQL integration workflow; test partial-failure recovery and cleanup against the supported PostgreSQL version.
+- [x] Add and execute the PostgreSQL 17 CI smoke test for database isolation, least-privilege roles, authorization, credential rotation, activation-failure recovery and resource cleanup.
+- [ ] Expand failure-injection and recovery coverage across the remaining provisioning and destructive lifecycle steps; review operational recovery procedures.
 - [ ] Select and implement a production hosting/provisioning provider; add private networking, pooling, quotas and managed secrets.
 - [ ] Implement customer-schema migration workflows and a SQL/API gateway.
 - [ ] Add durable provisioning jobs, retries, reconciliation, deletion and credential revocation workflows.

@@ -143,6 +143,8 @@ async function main() {
   const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
   const provisionerRole = `dsk_ci_provisioner_${suffix}`;
   const probeRole = `dsk_ci_probe_${suffix}`;
+  const activationFailureTrigger = `dsk_ci_fail_activation_${suffix}`;
+  const activationFailureFunction = `dsk_ci_fail_activation_${suffix}`;
   const provisionerPassword = randomUUID() + randomUUID();
   const probePassword = randomUUID() + randomUUID();
   const setupClient = new Client({ connectionString: setupDatabaseUrl });
@@ -244,6 +246,79 @@ async function main() {
 
     firstReference = provisioner.getReference(fixtures.projectIds[0]);
     secondReference = provisioner.getReference(fixtures.projectIds[1]);
+
+    await setupClient.query(`
+      CREATE FUNCTION public.${quoteIdentifier(activationFailureFunction)}()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        RAISE EXCEPTION 'Injected project database activation failure';
+      END;
+      $$
+    `);
+    await setupClient.query(`
+      CREATE TRIGGER ${quoteIdentifier(activationFailureTrigger)}
+      BEFORE UPDATE OF status ON public.dsk_project_databases
+      FOR EACH ROW
+      WHEN (OLD.status = 'provisioning' AND NEW.status = 'active')
+      EXECUTE FUNCTION public.${quoteIdentifier(activationFailureFunction)}()
+    `);
+
+    await assert.rejects(
+      projectDatabaseService.provisionProjectDatabase(
+        fixtures.ownerId,
+        fixtures.organizationId,
+        fixtures.projectIds[0],
+      ),
+      (error) =>
+        error?.getStatus?.() === 503 &&
+        /Injected project database activation failure/.test(
+          error?.cause?.message ?? "",
+        ),
+      "a metadata activation failure should be reported after PostgreSQL resources are created",
+    );
+
+    const failedMetadata = await setupClient.query(
+      `SELECT p.status AS project_status, d.status AS database_status
+       FROM public.dsk_projects AS p
+       JOIN public.dsk_project_databases AS d ON d.project_id = p.id
+       WHERE p.id = $1`,
+      [fixtures.projectIds[0]],
+    );
+    assert.deepEqual(failedMetadata.rows[0], {
+      project_status: "failed",
+      database_status: "failed",
+    });
+
+    const retainedResources = await setupClient.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM pg_database WHERE datname = $1
+       ) AS database_exists,
+       EXISTS (
+         SELECT 1 FROM pg_roles
+         WHERE rolname = $2
+           AND shobj_description(oid, 'pg_authid') = $3
+       ) AS runtime_role_exists`,
+      [
+        firstReference.databaseName,
+        firstReference.runtimeRoleName,
+        `dsk-managed-project:${firstReference.projectId}`,
+      ],
+    );
+    assert.deepEqual(retainedResources.rows[0], {
+      database_exists: true,
+      runtime_role_exists: true,
+    });
+
+    await setupClient.query(
+      `DROP TRIGGER ${quoteIdentifier(activationFailureTrigger)}
+       ON public.dsk_project_databases`,
+    );
+    await setupClient.query(
+      `DROP FUNCTION public.${quoteIdentifier(activationFailureFunction)}()`,
+    );
+
     const first = await projectDatabaseService.provisionProjectDatabase(
       fixtures.ownerId,
       fixtures.organizationId,
@@ -361,13 +436,46 @@ async function main() {
     assert.equal(rotatedIdentity.rows[0].role, firstReference.runtimeRoleName);
     await rotatedClient.end();
 
+    await provisioner.destroy(firstReference);
+    await provisioner.destroy(secondReference);
+    await provisioner.destroy(firstReference);
+    const leftoverResources = await setupClient.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM pg_database
+         WHERE datname = ANY($1::text[])
+       ) AS databases_remain,
+       EXISTS (
+         SELECT 1 FROM pg_roles
+         WHERE rolname = ANY($2::text[])
+       ) AS runtime_roles_remain`,
+      [
+        [firstReference.databaseName, secondReference.databaseName],
+        [firstReference.runtimeRoleName, secondReference.runtimeRoleName],
+      ],
+    );
+    assert.deepEqual(leftoverResources.rows[0], {
+      databases_remain: false,
+      runtime_roles_remain: false,
+    });
+
     console.log(
-      "PostgreSQL data-plane integration checks passed: isolated project databases, least-privilege roles, membership enforcement and credential rotation.",
+      "PostgreSQL data-plane integration checks passed: project isolation, least-privilege roles, membership enforcement, activation-failure recovery, credential rotation and resource cleanup.",
     );
   } finally {
     await firstClient?.end().catch(() => undefined);
     await secondClient?.end().catch(() => undefined);
     await controlPool?.end().catch(() => undefined);
+    await setupClient
+      .query(
+        `DROP TRIGGER IF EXISTS ${quoteIdentifier(activationFailureTrigger)}
+         ON public.dsk_project_databases`,
+      )
+      .catch(() => undefined);
+    await setupClient
+      .query(
+        `DROP FUNCTION IF EXISTS public.${quoteIdentifier(activationFailureFunction)}()`,
+      )
+      .catch(() => undefined);
 
     if (provisioner) {
       if (firstReference) {
