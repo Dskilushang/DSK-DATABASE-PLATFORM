@@ -15,6 +15,8 @@ const applicationTables = [
   "dsk_organization_members",
   "dsk_projects",
   "dsk_project_members",
+  "dsk_platform_members",
+  "dsk_project_databases",
 ];
 
 if (!connectionString) {

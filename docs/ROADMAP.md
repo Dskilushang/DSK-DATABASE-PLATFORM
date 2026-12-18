@@ -1,6 +1,6 @@
 # Product roadmap
 
-Roadmap items are planned until implementation and verification are recorded.
+Roadmap items are planned until implementation and verification are recorded. Data-plane PostgreSQL provisioning code and PostgreSQL CI coverage have been added, but that new integration workflow has not yet been executed from this branch.
 
 ## Phase 0 — Foundation
 
@@ -14,20 +14,27 @@ Roadmap items are planned until implementation and verification are recorded.
 
 ## Phase 1 — Control plane
 
-- [x] Configure and document an explicit migration runner (application schema still pending design review).
-- [x] Add the v1 DSK identity, organization and project schema; verify migration up/down and integrity constraints against PostgreSQL 17 in CI.
-- [ ] Integrate Supabase Auth as the initial sign-in provider, mapped to stable DSK UUIDs.
-- [ ] Organizations, memberships and project authorization.
+- [x] Configure and document an explicit migration runner; migrations remain a separate deployment step from API startup.
+- [x] Add the DSK identity, organization and project schema; verify migration up/down and integrity constraints against PostgreSQL 17 in CI.
+- [x] Implement Supabase Auth token verification and transactional mapping to stable DSK UUIDs; add PostgreSQL 17 identity/concurrency smoke coverage to CI.
+- [x] Add a secret-gated, one-time initial platform-owner claim for verified identities without seeding users or hard-coding an email.
+- [x] Add authenticated organization creation/listing and organization-scoped project metadata routes with membership-based authorization.
+- [ ] Add member invitations and organization/project membership management for additional users.
+- [x] Enforce organization/project administrator permissions on the implemented database-provisioning and credential-rotation operations.
+- [ ] Extend membership and project-role enforcement to all future data-plane and management operations.
 - [ ] Audit events and request correlation.
 - [ ] API rate limiting and standardized errors.
 
 ## Phase 2 — Secure PostgreSQL projects
 
-- [ ] Provisioning adapter interface.
-- [ ] Isolated database/cluster provisioning.
-- [ ] Credential issuance, rotation and revocation.
-- [ ] Connection pooling and network policy.
-- [ ] Cross-tenant isolation test suite.
+- [x] Add optional PostgreSQL cluster configuration and deterministic per-project database/runtime-role provisioning code.
+- [x] Issue project-specific credentials once, rotate them, and keep their passwords out of control-plane metadata.
+- [x] Add an ephemeral PostgreSQL CI smoke test for database isolation, least-privilege roles, authorization and credential rotation (execution is pending).
+- [ ] Execute and review the new PostgreSQL integration workflow; test partial-failure recovery and cleanup against the supported PostgreSQL version.
+- [ ] Select and implement a production hosting/provisioning provider; add private networking, pooling, quotas and managed secrets.
+- [ ] Implement customer-schema migration workflows and a SQL/API gateway.
+- [ ] Add durable provisioning jobs, retries, reconciliation, deletion and credential revocation workflows.
+- [ ] Add cross-tenant isolation coverage for all customer-data access paths.
 
 ## Phase 3 — Developer experience
 
@@ -55,4 +62,4 @@ Roadmap items are planned until implementation and verification are recorded.
 
 ## Release policy
 
-No phase is complete because its UI exists. Completion requires implementation, automated tests, operational documentation and review of failure and security cases.
+No phase is complete because its UI or code exists. Completion requires implementation, automated tests, operational documentation, execution evidence and review of failure and security cases.

@@ -25,17 +25,17 @@ The active pnpm workspace contains:
 - `apps/console`: Next.js console foundation (currently a product-status landing page).
 - `apps/api`: NestJS control-plane API with a PostgreSQL connection pool.
 - `packages/contracts`: shared API response types.
-- PostgreSQL: local control-plane dependency. The API verifies connectivity, and the v1 control-plane schema covers identities, organizations and projects. Tenant database provisioning is not implemented.
+- PostgreSQL: local control-plane dependency plus an optional, separately configured data-plane target. The first data-plane slice provisions one PostgreSQL database and restricted login role per project, but it does not select or manage a cloud hosting provider.
 
 `apps/database-core` and `apps/database-src` are legacy prototypes intentionally excluded from the pnpm workspace. They are not part of the DSK platform runtime and must not be deployed or used with real data.
 
-The control plane must never be confused with tenant data storage. Tenant isolation, credentials, network boundaries, backups and restore procedures must be designed and tested before customer databases are offered.
+The control plane must never be confused with tenant data storage. A first database-per-project provisioning path and least-privilege project role now exist behind administrator-only API routes; this is not yet a production-ready database service. Provider selection, private networking, customer SQL/API access, backups, restore procedures and full isolation review remain before customer databases can be offered. The new PostgreSQL integration workflow is configured but has not yet run from this branch.
 
 ## Engineering principles
 
 1. Secure by default; deny access unless explicitly authorized.
 2. Enforce authorization server-side on every protected operation.
-3. Never expose database credentials or service secrets to browser code.
+3. Never embed platform/admin secrets in browser code; disclose customer DSNs only through an explicitly authorized, one-time `no-store` flow.
 4. Use migrations and reviewed schema changes.
 5. Use transactions for multi-step state changes.
 6. Treat tenant isolation as a hard security boundary.
@@ -60,9 +60,9 @@ pnpm db:migrate
 pnpm dev
 ```
 
-The root `.env` is read by the API. `pnpm dev` starts the API and console. The API serves `GET /v1/health` as a process-liveness check and `GET /v1/health/ready` as a PostgreSQL readiness check. `pnpm test` runs unit tests and does not require a running database.
+The root `.env` is read by the API. `pnpm dev` starts the API and console. The API serves public liveness/readiness checks, `GET /v1/auth/me` for the verified DSK identity, `GET /v1/platform/me` for the signed-in user's DSK platform role, and authenticated organization/project routes. Organization creation makes the caller its owner; project creation is limited to organization owners/admins. An authorized organization owner/admin or project admin can provision a project database through `POST /v1/organizations/{organizationId}/projects/{projectId}/database` and rotate its credentials through the corresponding `/database/credentials/rotate` endpoint. These routes require the optional `DATA_PLANE_ADMIN_DATABASE_URL` and `DATA_PLANE_CLUSTER_ID` settings; without them they fail closed with HTTP 503. The generated connection string is returned once and is not stored. The first platform owner can be claimed once through a verified Supabase session and a temporary bootstrap secret; see [authentication](docs/AUTHENTICATION.md). Authenticated routes require `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the API's server-side environment. `pnpm test` runs unit tests and does not require a running database.
 
-The v1 control-plane schema is applied through an explicit migration step; migrations are not run when the API starts. Supabase Auth integration, application authorization and tenant database provisioning are not implemented yet. Keep this foundation private and do not store customer data. See [database migration workflow](docs/DATABASE-MIGRATIONS.md) for apply, verification and rollback commands.
+The three control-plane migrations are applied through an explicit deployment step; migrations are not run when the API starts. Supabase Auth tokens are verified remotely and their provider subjects are mapped transactionally to DSK-owned UUIDs on first authenticated use. Provisioning and credential rotation enforce organization/project administrator access, but invitations, customer-schema migrations, SQL/API gateways, production network boundaries, pooling, backups, deletion and full tenant isolation review are still outstanding. Do not offer customer databases until the PostgreSQL CI integration check and security/operations review pass. See [authentication](docs/AUTHENTICATION.md), the [security model](docs/SECURITY.md) and the [database migration workflow](docs/DATABASE-MIGRATIONS.md) for configuration and scope.
 
 ## Documentation
 

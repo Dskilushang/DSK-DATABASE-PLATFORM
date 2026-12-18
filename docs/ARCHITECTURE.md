@@ -16,7 +16,9 @@ A control-plane database must not store customer table contents. A project ident
 
 ## Identity boundary
 
-Supabase Auth is selected as the initial sign-in provider. DSK owns stable internal user UUIDs and maps verified provider subjects to those UUIDs; organization, project and resource references use DSK IDs, never provider IDs. The provider can be replaced without rewriting ownership relationships. This authentication choice does not commit customer databases or data-plane workloads to Supabase. The integration itself is not implemented yet.
+Supabase Auth is the initial sign-in provider. The API verifies access tokens with Supabase Auth and transactionally maps the verified provider subject to a stable DSK-owned user UUID on first authenticated use. Email is mutable metadata, not an identity key; the API does not trust a JWT payload or provider ID supplied by the caller. Organization, project and resource references use DSK IDs, never provider IDs. The provider can be replaced without rewriting ownership relationships. This authentication choice does not commit customer databases or data-plane workloads to Supabase.
+
+`GET /v1/auth/me` returns the authenticated DSK principal. `GET /v1/platform/me` reports the caller's DSK-wide platform role, and `POST /v1/platform/bootstrap/owner` allows a verified identity to claim the single initial owner role with a temporary deployment secret. Authenticated organization/project routes enforce membership checks. The first PostgreSQL data-plane slice provisions one database and restricted login role per project, with administrator-only provisioning and one-time credential issuance/rotation. It runs only against an explicitly configured PostgreSQL cluster; provider selection, customer SQL/API gateways and production operations remain open. See [Supabase Auth integration](AUTHENTICATION.md).
 
 ## Initial services
 
@@ -24,6 +26,9 @@ Supabase Auth is selected as the initial sign-in provider. DSK owns stable inter
 - API: NestJS control-plane service.
 - Contracts: shared API response types.
 - PostgreSQL: local development dependency for control-plane metadata.
+- Data-plane module: optional PostgreSQL admin connection; creates a DSK-named database and least-privilege application role for an authorized project administrator. The API returns the generated DSN once and does not persist its password.
+
+The initial adapter targets a PostgreSQL server configured by the operator; it is not a managed-cloud provider integration. Project-level advisory locks serialize provisioning and credential rotation across API instances. Customer database contents stay out of control-plane storage. The provisioning login needs `CREATEDB` and `CREATEROLE`, must not be a PostgreSQL superuser, and should be dedicated to a data-plane cluster. Each project database revokes `CONNECT`/`TEMPORARY` from `PUBLIC` and grants access only to its generated runtime role; that role receives access only to the project's public schema. PostgreSQL's default `PUBLIC CONNECT` grants on pre-existing databases remain an operator responsibility, which is another reason to use a dedicated data-plane cluster and restrict its maintenance database. Production routing, network policies, connection pooling, tenant migrations and safe asynchronous deletion are not implemented.
 
 ## Future service boundaries
 

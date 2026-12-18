@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "arena/**"]
   pull_request:
     branches: [main]
 
@@ -36,7 +36,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Apply control-plane migration
+      - name: Apply control-plane migrations
         run: pnpm db:migrate
         env:
           MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
@@ -44,7 +44,27 @@ jobs:
         run: pnpm db:verify-schema
         env:
           MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
-      - name: Roll back control-plane migration
+      - name: Build API for PostgreSQL integration checks
+        run: pnpm --filter @dsk-platform/api build
+      - name: Verify isolated data-plane provisioning and credential rotation
+        run: pnpm db:verify-data-plane
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+          DATA_PLANE_ADMIN_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/postgres
+          DATA_PLANE_TEST_ALLOW_DESTRUCTIVE: "1"
+      - name: Verify identity, owner bootstrap and project authorization on PostgreSQL
+        run: pnpm db:verify-auth
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Roll back project database resource migration
+        run: pnpm db:migrate:down
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Roll back platform admin migration
+        run: pnpm db:migrate:down
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Roll back initial control-plane migration
         run: pnpm db:migrate:down
         env:
           MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
