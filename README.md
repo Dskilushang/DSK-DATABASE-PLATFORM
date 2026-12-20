@@ -14,7 +14,7 @@ The active pnpm workspace contains:
 - `packages/contracts`: shared API response types.
 - PostgreSQL 17: local Compose service and optional, separately configured project-database cluster. One managed PostgreSQL database is created per project by a server-side provisioner.
 
-The SQL gateway checks the authenticated DSK principal's organization/project membership on every request, connects with that project's restricted runtime role, binds query parameters, executes one prepared SQL statement, puts viewer-role requests in a read-only transaction, applies an atomic per-project daily request cap, and reads results through `pg-cursor` one row at a time. Runtime passwords are encrypted with AES-256-GCM before being stored in control-plane metadata. The API does not return database URLs, PostgreSQL role names, the provisioner credential or the encryption key to clients. Provisioning and credential rotation require `DATA_PLANE_CREDENTIALS_KEY`. Row and serialized-byte caps apply during retrieval, but one very large row can still cause a memory spike before it is rejected.
+The SQL gateway checks the authenticated DSK principal's organization/project membership on every request, connects with that project's restricted runtime role, binds query parameters, executes one prepared SQL statement, puts viewer-role requests in a read-only transaction, applies an atomic per-project daily request cap, and reads results through `pg-cursor` one row at a time. Runtime passwords are encrypted with AES-256-GCM before being stored in control-plane metadata. The API does not return database URLs, PostgreSQL role names, the provisioner credential or the encryption key to clients. Row and serialized-byte caps apply during retrieval, but one very large row can still cause a memory spike before it is rejected.
 
 The SDK currently uses DSK user sessions. **Project API keys and scoped machine credentials are not implemented yet.** Storage, Realtime, Functions, webhooks, invitations, schema discovery, a production backup/restore workflow and a complete global-administration console are also outstanding. These surfaces are identified as unavailable in the console rather than populated with simulated production data.
 
@@ -42,7 +42,9 @@ pnpm db:migrate
 pnpm dev
 ```
 
-`docker-compose.yml` currently provides PostgreSQL; `pnpm dev` starts the API and console. Configure the API's server-side database URLs and encryption key in `.env` before trying project provisioning. Provisioner-role setup is documented in [`docs/DATABASE-MIGRATIONS.md`](docs/DATABASE-MIGRATIONS.md). The API does not run migrations automatically at startup.
+The Docker Compose file now defines the PostgreSQL, migration, API, and console containers. For the complete container-based local stack, use the instructions in [`docs/DOCKER.md`](docs/DOCKER.md). The commands above remain available for running the API and console directly from the workspace while using the Compose PostgreSQL service.
+
+Configure the API's server-side database URLs and encryption key in `.env` before trying project provisioning. Provisioner-role setup is documented in [`docs/DATABASE-MIGRATIONS.md`](docs/DATABASE-MIGRATIONS.md). The API does not run migrations automatically when started outside the Compose stack.
 
 The native DSK identity works independently of Supabase. Email verification and recovery require SMTP configuration; production validation requires it. Supabase Auth is an optional external-identity adapter, not a database host. Organization and project access is checked by the API, including cross-organization denial.
 
@@ -60,7 +62,7 @@ pnpm db:verify-sdk-e2e
 pnpm db:verify-rollback # only against a fully rolled-back disposable database
 ```
 
-`pnpm db:verify-data-plane` and `pnpm db:verify-sdk-e2e` are destructive tests restricted to loopback PostgreSQL and create disposable roles/databases. Run them only against a dedicated test server with `DATA_PLANE_TEST_ALLOW_DESTRUCTIVE=1`; see the migration guide. A local PostgreSQL 17.12 run passed schema/auth/data-plane checks, SDK-over-HTTP signup and isolation, database deletion/recreation, and migration rollback. A prior GitHub Actions run for commit `2ef8a2a` passed its then-current workflow, but did not include the current SDK-over-HTTP E2E or verify this uncommitted worktree; no CI result covers the current local changes. Browser E2E, backup/restore and public deployment remain unverified.
+`pnpm db:verify-data-plane` and `pnpm db:verify-sdk-e2e` are destructive tests restricted to loopback PostgreSQL and create disposable roles/databases. Run them only against a dedicated test server with `DATA_PLANE_TEST_ALLOW_DESTRUCTIVE=1`; see the migration guide. A local PostgreSQL 17.12 run passed schema/auth/data-plane checks, SDK-over-HTTP signup and isolation, database deletion/recreation, and migration rollback. The current CI workflow also runs PostgreSQL migrations, SDK HTTP E2E, rollbacks, lint, typecheck, tests and build. Browser E2E, backup/restore and public deployment remain unverified.
 
 ## SDK example
 
@@ -88,6 +90,7 @@ For a browser app, use a same-origin API proxy base such as `/api/v1`; do not ca
 - [Security model](docs/SECURITY.md)
 - [Data model](docs/DATA-MODEL.md)
 - [Database migrations and local tests](docs/DATABASE-MIGRATIONS.md)
+- [Docker runtime and local stack](docs/DOCKER.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Production readiness and unverified requirements](docs/PRODUCTION-READINESS.md)
 
