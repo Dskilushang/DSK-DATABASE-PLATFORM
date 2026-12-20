@@ -9,6 +9,8 @@ WORKDIR /workspace
 RUN corepack enable
 
 COPY . .
+# The migration CLI expects this path; Compose injects the real values as environment variables.
+RUN touch /workspace/.env.migrations
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @dsk-platform/api build
 
