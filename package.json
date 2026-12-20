@@ -2,7 +2,7 @@
   "name": "dsk-database-platform",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=22.0.0"
   },
@@ -43,13 +43,5 @@
     "effect": "4.1.4",
     "pg": "^8.22.0",
     "temporal-polyfill": "^1.0.8"
-  },
-  "pnpm": {
-    "overrides": {
-      "@effect/platform-bun": "4.1.4",
-      "@effect/platform-node": "4.1.4",
-      "@effect/platform-node-shared": "4.1.4",
-      "effect": "4.1.4"
-    }
   }
 }
