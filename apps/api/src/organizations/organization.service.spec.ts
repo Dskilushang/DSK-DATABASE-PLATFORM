@@ -198,6 +198,47 @@ describe("OrganizationService", () => {
     ]);
   });
 
+  it("lists verified member identities only for organization owners and admins", async () => {
+    const { client, service } = createHarness();
+    client.query
+      .mockResolvedValueOnce({ rows: [{ role: "admin" }] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            user_id: USER_ID,
+            email: "owner@example.test",
+            role: "owner",
+            created_at: CREATED_AT,
+          },
+        ],
+      });
+
+    await expect(
+      service.listOrganizationMembers(USER_ID, ORGANIZATION_ID),
+    ).resolves.toEqual([
+      {
+        userId: USER_ID,
+        email: "owner@example.test",
+        role: "owner",
+        createdAt: CREATED_AT.toISOString(),
+      },
+    ]);
+    expect(client.query.mock.calls[1]?.[0]).toContain(
+      "email_verified_at IS NOT NULL",
+    );
+    expect(client.query.mock.calls[1]?.[1]).toEqual([ORGANIZATION_ID]);
+  });
+
+  it("denies organization members without admin role from listing members", async () => {
+    const { client, service } = createHarness();
+    client.query.mockResolvedValueOnce({ rows: [{ role: "member" }] });
+
+    await expect(
+      service.listOrganizationMembers(USER_ID, ORGANIZATION_ID),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(client.query).toHaveBeenCalledTimes(1);
+  });
+
   it("maps duplicate organization slugs to a conflict response", async () => {
     const { client, service } = createHarness();
     client.query.mockRejectedValueOnce({
