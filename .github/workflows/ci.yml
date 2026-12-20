@@ -126,3 +126,11 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Prepare local Compose environment files
+        run: |
+          cp .env.example .env
+          cp .env.migrations.example .env.migrations
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+      - name: Build API, migration and console container images
+        run: docker compose build api migrate console
