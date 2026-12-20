@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Icon } from "../../components/icons";
+import styles from "./page.module.css";
 import {
   ApiError,
   useWorkspace,
@@ -192,6 +193,46 @@ export default function ProjectsPage() {
       ) : null}
       {pageError ? <Notice tone="danger" title="Project request failed">{pageError}</Notice> : null}
       {actionMessage ? <Notice tone="success" title="Request completed">{actionMessage}</Notice> : null}
+
+      <Panel
+        className={styles.organizationsPanel}
+        title="Your organizations"
+        subtitle="Organization boundaries and membership access."
+        action={organizations.length ? <StatusBadge tone="success">{organizations.length} available</StatusBadge> : undefined}
+      >
+        {!session ? (
+          <EmptyState icon="users" title="Sign in to view organizations" description="Your organization list is private and is loaded from the DSK API." />
+        ) : loading ? (
+          <div className="skeleton-list" aria-label="Loading organizations"><span /><span /><span /></div>
+        ) : organizations.length ? (
+          <div className={styles.organizationList}>
+            {organizations.map((organization) => {
+              const canManage = organization.role === "owner" || organization.role === "admin";
+              return (
+                <article className={styles.organizationRow} key={organization.id}>
+                  <span className={styles.organizationAvatar}><Icon name="users" size={17} /></span>
+                  <span className={styles.organizationInfo}>
+                    <strong>{organization.name}</strong>
+                    <small>{organization.slug}</small>
+                  </span>
+                  <StatusBadge tone={organization.role === "owner" ? "accent" : organization.role === "admin" ? "success" : "neutral"}>
+                    {organization.role}
+                  </StatusBadge>
+                  {canManage ? (
+                    <Link className="button button-secondary" href={`/organizations/${organization.id}/members`}>
+                      Members
+                    </Link>
+                  ) : (
+                    <span className={styles.memberAccessLabel}>Admin access required</span>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState icon="users" title="No organizations yet" description="Create an organization to establish your first workspace boundary." />
+        )}
+      </Panel>
 
       <div className="projects-layout">
         <Panel className="projects-panel" title="Your projects" subtitle={session ? "Only organizations and projects visible to your DSK principal are shown." : "Sign in to request your organization list."} action={loading ? <span className="inline-loading">Loading live data…</span> : projectsLoaded ? <StatusBadge tone="success">API data</StatusBadge> : <StatusBadge tone="neutral">Not loaded</StatusBadge>}>
