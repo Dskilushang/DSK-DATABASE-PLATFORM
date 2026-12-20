@@ -23,7 +23,7 @@ function response(body: unknown, status = 200): Response {
 describe("NeonManagementApiClient", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it("fails closed unless all Neon account settings are present", () => {
+  it("fails closed unless all Neon account settings are present", async () => {
     expect(createClient({ NEON_API_KEY: CONFIG.NEON_API_KEY }).isConfigured).toBe(false);
     await expect(createClient({ NEON_API_KEY: CONFIG.NEON_API_KEY }).getProject("project-12345678"))
       .rejects.toThrow("requires NEON_API_KEY, NEON_ORG_ID and NEON_REGION_ID");
