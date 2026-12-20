@@ -7,11 +7,6 @@ const MIN_COMPUTE_UNITS = 0.25;
 const MAX_COMPUTE_UNITS = 0.25;
 const COMPUTE_SUSPEND_SECONDS = 300;
 
-interface NeonApiErrorPayload {
-  message?: unknown;
-  error?: unknown;
-}
-
 interface NeonProjectCreateResponse {
   project?: { id?: unknown };
   branch?: { id?: unknown };
