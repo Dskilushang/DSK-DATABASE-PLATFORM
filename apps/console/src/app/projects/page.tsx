@@ -195,7 +195,7 @@ export default function ProjectsPage() {
       {actionMessage ? <Notice tone="success" title="Request completed">{actionMessage}</Notice> : null}
 
       <Panel
-        className={styles.organizationsPanel}
+        className={styles.organizationsPanel ?? ""}
         title="Your organizations"
         subtitle="Organization boundaries and membership access."
         action={organizations.length ? <StatusBadge tone="success">{organizations.length} available</StatusBadge> : undefined}
