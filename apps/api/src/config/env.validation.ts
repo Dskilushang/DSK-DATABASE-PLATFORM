@@ -213,11 +213,11 @@ export function validateEnvironment(environment: Environment): Environment {
       neonApiKeyValue.trim() !== neonApiKeyValue ||
       neonApiKeyValue.length < 16 ||
       neonApiKeyValue.length > 256 ||
-      /\\s/.test(neonApiKeyValue) ||
+      /\s/.test(neonApiKeyValue) ||
       typeof neonOrganizationIdValue !== "string" ||
       !/^org-[a-z0-9-]{8,64}$/.test(neonOrganizationIdValue) ||
       typeof neonRegionIdValue !== "string" ||
-      !/^aws-[a-z]+-[a-z]+-\\d$/.test(neonRegionIdValue)
+      !/^aws-[a-z]+-[a-z]+-\d$/.test(neonRegionIdValue)
     ) {
       throw new Error(
         "NEON_API_KEY, a valid NEON_ORG_ID and a valid NEON_REGION_ID must be configured together",
