@@ -4,7 +4,7 @@
 
 The active requirement is **no cloud charges and no payment after a free trial**. No paid production provider, cloud staging resource, or domain purchase is approved. Amazon RDS for PostgreSQL is not guaranteed to remain free; treat it as a paid service unless current account-specific terms and estimates are reviewed and the account owner approves them.
 
-Native DSK authentication is primary; Supabase Auth remains an optional external identity adapter. The production customer-database provider is still unselected. Do not create or modify cloud resources for this task.
+Native DSK authentication is primary; Supabase Auth remains an optional external identity adapter. Neon is selected as the development target for the control plane, isolated customer projects and object storage; the provider adapter and hosted environment are not yet implemented or validated. Render is selected for the console/API hosting target. See [hosting architecture](HOSTING-ARCHITECTURE.md). Do not create or modify cloud resources until the provider integration, zero-cost account limits and deployment plan have passed review.
 
 ## Implementation and validation snapshot
 
