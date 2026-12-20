@@ -16,6 +16,7 @@ if (
 }
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
   allowedDevOrigins: ["*.e2b.app"],
