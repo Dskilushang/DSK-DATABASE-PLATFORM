@@ -157,7 +157,7 @@ export default function OrganizationMembersPage() {
       </div>
 
       <Panel
-        className={styles.directoryPanel}
+        className={styles.directoryPanel ?? ""}
         title="Organization directory"
         subtitle={organization ? `${organization.name} · ${organization.slug}` : "Verified account identities only"}
         action={loading
