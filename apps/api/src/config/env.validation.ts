@@ -196,6 +196,38 @@ export function validateEnvironment(environment: Environment): Environment {
     );
   }
 
+  const neonApiKeyValue = environment.NEON_API_KEY;
+  const neonOrganizationIdValue = environment.NEON_ORG_ID;
+  const neonRegionIdValue = environment.NEON_REGION_ID;
+  let neonApiKey: string | undefined;
+  let neonOrganizationId: string | undefined;
+  let neonRegionId: string | undefined;
+
+  if (
+    neonApiKeyValue !== undefined ||
+    neonOrganizationIdValue !== undefined ||
+    neonRegionIdValue !== undefined
+  ) {
+    if (
+      typeof neonApiKeyValue !== "string" ||
+      neonApiKeyValue.trim() !== neonApiKeyValue ||
+      neonApiKeyValue.length < 16 ||
+      neonApiKeyValue.length > 256 ||
+      /\\s/.test(neonApiKeyValue) ||
+      typeof neonOrganizationIdValue !== "string" ||
+      !/^org-[a-z0-9-]{8,64}$/.test(neonOrganizationIdValue) ||
+      typeof neonRegionIdValue !== "string" ||
+      !/^aws-[a-z]+-[a-z]+-\\d$/.test(neonRegionIdValue)
+    ) {
+      throw new Error(
+        "NEON_API_KEY, a valid NEON_ORG_ID and a valid NEON_REGION_ID must be configured together",
+      );
+    }
+    neonApiKey = neonApiKeyValue;
+    neonOrganizationId = neonOrganizationIdValue;
+    neonRegionId = neonRegionIdValue;
+  }
+
   const dailyQueryLimitValue =
     environment.DATA_PLANE_DAILY_QUERY_LIMIT ??
     DEFAULT_DATA_PLANE_DAILY_QUERY_LIMIT;
@@ -366,6 +398,13 @@ export function validateEnvironment(environment: Environment): Environment {
       : {}),
     ...(dataPlaneCredentialsKey
       ? { DATA_PLANE_CREDENTIALS_KEY: dataPlaneCredentialsKey }
+      : {}),
+    ...(neonApiKey && neonOrganizationId && neonRegionId
+      ? {
+          NEON_API_KEY: neonApiKey,
+          NEON_ORG_ID: neonOrganizationId,
+          NEON_REGION_ID: neonRegionId,
+        }
       : {}),
     ...(supabaseUrl && supabaseAnonKey
       ? { SUPABASE_URL: supabaseUrl, SUPABASE_ANON_KEY: supabaseAnonKey }
