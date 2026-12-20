@@ -163,6 +163,10 @@ export default function ProjectsPage() {
   }
 
   const canCreateProject = Boolean(session && eligibleOrganizations.length && apiStatus === "online" && databaseStatus === "ready");
+  const selectedOrganization = selectedProject
+    ? organizations.find((organization) => organization.id === selectedProject.organizationId)
+    : undefined;
+  const canManageMembers = selectedOrganization?.role === "owner" || selectedOrganization?.role === "admin";
 
   return (
     <>
@@ -255,7 +259,7 @@ export default function ProjectsPage() {
             <div><span>Slug</span><strong className="mono-text">{selectedProject.slug}</strong></div>
             <div><span>Status</span><StatusBadge tone={statusTone(selectedProject.status)}>{selectedProject.status}</StatusBadge></div>
             <div><span>Organization</span><strong>{organizationNames.get(selectedProject.organizationId) ?? selectedProject.organizationId}</strong></div>
-            <div className="project-detail-unavailable"><span>Members / settings</span><strong>Not available from current API</strong></div>
+            <div className="project-detail-unavailable"><span>Organization members</span>{canManageMembers && selectedProject ? <Link className="button button-secondary" href={`/organizations/${selectedProject.organizationId}/members`}>Manage members</Link> : <strong>{session ? "Owner/admin access required" : "Sign in to view"}</strong>}</div>
           </div>
         ) : (
           <EmptyState icon="table" title="Select a project" description="Choose a project above to inspect the metadata the control-plane API actually provides." />
