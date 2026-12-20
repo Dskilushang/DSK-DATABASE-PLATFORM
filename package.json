@@ -2,7 +2,7 @@
   "name": "dsk-database-platform",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=22.0.0"
   },
