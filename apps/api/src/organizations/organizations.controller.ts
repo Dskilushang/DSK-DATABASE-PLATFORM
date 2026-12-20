@@ -34,6 +34,19 @@ export class OrganizationsController {
     return this.organizations.listOrganizations(request.dskPrincipal.id);
   }
 
+  @Get(":organizationId/members")
+  @Header("Cache-Control", "no-store")
+  listOrganizationMembers(
+    @Req() request: DskAuthenticatedRequest,
+    @Param("organizationId", new ParseUUIDPipe({ version: "4" }))
+    organizationId: string,
+  ) {
+    return this.organizations.listOrganizationMembers(
+      request.dskPrincipal.id,
+      organizationId,
+    );
+  }
+
   @Post(":organizationId/projects")
   @Header("Cache-Control", "no-store")
   createProject(

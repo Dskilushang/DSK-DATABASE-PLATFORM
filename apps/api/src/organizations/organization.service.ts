@@ -133,6 +133,61 @@ export class OrganizationService {
     });
   }
 
+  async listOrganizationMembers(
+    actorId: string,
+    organizationId: string,
+  ): Promise<
+    Array<{
+      userId: string;
+      email: string | null;
+      role: OrganizationRole;
+      createdAt: string;
+    }>
+  > {
+    return this.database.transaction(async (client) => {
+      const actorRole = await this.getOrganizationRole(
+        client,
+        organizationId,
+        actorId,
+      );
+      if (actorRole !== "owner" && actorRole !== "admin") {
+        throw new ForbiddenException(
+          "Only organization owners and admins can list members",
+        );
+      }
+
+      const result = await client.query<{
+        user_id: string;
+        email: string | null;
+        role: OrganizationRole;
+        created_at: Date;
+      }>(
+        `SELECT m.user_id::text AS user_id, identity.email, m.role, m.created_at
+         FROM public.dsk_organization_members AS m
+         LEFT JOIN LATERAL (
+           SELECT i.email
+           FROM public.dsk_user_identities AS i
+           WHERE i.user_id = m.user_id
+             AND i.email IS NOT NULL
+             AND i.email_verified_at IS NOT NULL
+             AND i.status = 'active'
+           ORDER BY (i.provider = 'native') DESC, i.created_at, i.id
+           LIMIT 1
+         ) AS identity ON true
+         WHERE m.organization_id = $1
+         ORDER BY m.created_at, m.user_id`,
+        [organizationId],
+      );
+
+      return result.rows.map((row) => ({
+        userId: row.user_id,
+        email: row.email,
+        role: row.role,
+        createdAt: row.created_at.toISOString(),
+      }));
+    });
+  }
+
   async createProject(
     userId: string,
     organizationId: string,
