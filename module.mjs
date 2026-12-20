@@ -6,6 +6,6 @@ import consoleService from "./apps/console/service.mjs";
 
 export default appRoot("noisy-charcoal-alpaca", ({ provision }) => {
   const db = provision(rawPostgres({ name: "db" }));
-  provision(apiService, { deps: { db } });
-  provision(consoleService);
+  const api = provision(apiService, { deps: { db } });
+  provision(consoleService, { deps: { api: api.http } });
 });

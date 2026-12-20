@@ -1,15 +1,16 @@
-# The DSK control plane consists of the NestJS API, Next.js console and shared contracts.
+# DSK API, console, public SDK and shared contracts.
 # Legacy prototypes under apps/database-* are intentionally excluded from the workspace.
 packages:
   - "apps/api"
   - "apps/console"
   - "packages/contracts"
+  - "packages/sdk"
 
 # pnpm 12 requires explicit approval for dependency build scripts.
 allowBuilds:
   esbuild: true
 
-# Pin the effect constellation to the versions Composer's engine needs.
+# Keep the Effect constellation aligned with Prisma Composer's runtime.
 overrides:
   "@effect/platform-bun": 4.1.4
   "@effect/platform-node": 4.1.4

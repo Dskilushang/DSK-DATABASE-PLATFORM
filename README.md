@@ -1,87 +1,99 @@
 # DSK DATABASE PLATFORM
 
-A modular cloud database platform project inspired by Supabase, Firebase, Neon and managed PostgreSQL services.
+DSK is being built as an independent, self-hostable Backend-as-a-Service (BaaS) platform. Applications use DSK's API and SDK; they are not trusted with a PostgreSQL administrator account or platform secret.
 
-> **Status: foundation / early development.** This repository is not yet a production database service. A feature is only considered implemented after code, automated tests, security review and deployment evidence exist.
+> **Status: early development, not production-ready.** A UI, build or unit test does not establish production readiness. Review [`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md) for the validations that have and have not been run.
 
-## Product direction
-
-DSK DATABASE PLATFORM aims to provide:
-
-- Managed PostgreSQL projects and lifecycle operations.
-- Authentication, organizations, membership and role-based access control.
-- Row-level security and tenant isolation.
-- REST APIs, SDKs and OpenAPI documentation.
-- Realtime change delivery.
-- Object storage and signed access.
-- Serverless functions, background jobs and webhooks.
-- Backups, point-in-time recovery, observability and usage controls.
-- SQL editor, schema browser, migrations and developer tooling.
-
-## Initial architecture
+## Current implementation
 
 The active pnpm workspace contains:
 
-- `apps/console`: Next.js console foundation (currently a product-status landing page).
-- `apps/api`: NestJS control-plane API with a PostgreSQL connection pool.
+- `apps/api`: NestJS control plane with native DSK identity, verified-email registration, sessions, organizations, project roles, platform-owner bootstrap, PostgreSQL provisioning and a scoped SQL gateway.
+- `apps/console`: Next.js console with sign-in, project selection, health views and an SQL workbench that sends statements through the authenticated API.
+- `packages/sdk`: TypeScript client for DSK authentication, organizations, projects, database provisioning/status/deletion and SQL execution.
 - `packages/contracts`: shared API response types.
-- PostgreSQL: local control-plane dependency. The API verifies connectivity, and the v1 control-plane schema covers identities, organizations and projects. Tenant database provisioning is not implemented.
+- PostgreSQL 17: local Compose service and optional, separately configured project-database cluster. One managed PostgreSQL database is created per project by a server-side provisioner.
 
-`apps/database-core` and `apps/database-src` are legacy prototypes intentionally excluded from the pnpm workspace. They are not part of the DSK platform runtime and must not be deployed or used with real data.
+The SQL gateway checks the authenticated DSK principal's organization/project membership on every request, connects with that project's restricted runtime role, binds query parameters, executes one prepared SQL statement, puts viewer-role requests in a read-only transaction, applies an atomic per-project daily request cap, and reads results through `pg-cursor` one row at a time. Runtime passwords are encrypted with AES-256-GCM before being stored in control-plane metadata. The API does not return database URLs, PostgreSQL role names, the provisioner credential or the encryption key to clients. Row and serialized-byte caps apply during retrieval, but one very large row can still cause a memory spike before it is rejected.
 
-The control plane must never be confused with tenant data storage. Tenant isolation, credentials, network boundaries, backups and restore procedures must be designed and tested before customer databases are offered.
+The SDK currently uses DSK user sessions. **Project API keys and scoped machine credentials are not implemented yet.** Storage, Realtime, Functions, webhooks, invitations, schema discovery, a production backup/restore workflow and a complete global-administration console are also outstanding. These surfaces are identified as unavailable in the console rather than populated with simulated production data.
 
-## Engineering principles
+`apps/database-core` and `apps/database-src` are legacy prototypes excluded from the pnpm workspace. They are not part of the DSK runtime and must not be deployed or used with real data.
 
-1. Secure by default; deny access unless explicitly authorized.
-2. Enforce authorization server-side on every protected operation.
-3. Never expose database credentials or service secrets to browser code.
-4. Use migrations and reviewed schema changes.
-5. Use transactions for multi-step state changes.
-6. Treat tenant isolation as a hard security boundary.
-7. Add tests and observability with each feature.
-8. Do not claim production readiness without load, failure-recovery and security testing.
+## Security and operational boundaries
 
-## Requirements
-
-- Node.js 22+
-- pnpm 9+
-- Docker Compose
+- The API control-plane `DATABASE_URL`, data-plane `DATA_PLANE_ADMIN_DATABASE_URL`, and encryption key are server-only. Do not place them in browser configuration.
+- Use a dedicated non-superuser provisioner role with only the PostgreSQL privileges required to create project databases and runtime roles. Use a separate least-privilege control-plane runtime role outside local development.
+- Set a strong, unique 32-byte key in `DATA_PLANE_CREDENTIALS_KEY` (hex-encoded); generate one with `openssl rand -hex 32`. Back it up in a secret manager. Losing it prevents decryption; rotate project credentials after restoring/replacing the key.
+- `DATA_PLANE_DAILY_QUERY_LIMIT` configures the per-project daily SQL request cap (default 1,000; maximum 1,000,000). It is a safety cap, not a billing or multi-tier quota system.
+- Do not promise free, unlimited public hosting. DSK still needs a reviewed hosting, capacity, monitoring, backup and incident-response plan.
 
 ## Development
+
+Requirements: Node.js 22+, pnpm 9+, Docker Compose, and a disposable PostgreSQL 17 service for database integration checks.
 
 ```bash
 corepack enable
 pnpm install --frozen-lockfile
 cp .env.example .env
 cp .env.migrations.example .env.migrations
-docker compose up -d
+docker compose up -d postgres
 pnpm db:migrate
 pnpm dev
 ```
 
-The root `.env` is read by the API. `pnpm dev` starts the API and console. The API serves `GET /v1/health` as a process-liveness check and `GET /v1/health/ready` as a PostgreSQL readiness check. `pnpm test` runs unit tests and does not require a running database.
+The Docker Compose file now defines the PostgreSQL, migration, API, and console containers. For the complete container-based local stack, use the instructions in [`docs/DOCKER.md`](docs/DOCKER.md). The commands above remain available for running the API and console directly from the workspace while using the Compose PostgreSQL service.
 
-The v1 control-plane schema is applied through an explicit migration step; migrations are not run when the API starts. Supabase Auth integration, application authorization and tenant database provisioning are not implemented yet. Keep this foundation private and do not store customer data. See [database migration workflow](docs/DATABASE-MIGRATIONS.md) for apply, verification and rollback commands.
+Configure the API's server-side database URLs and encryption key in `.env` before trying project provisioning. Provisioner-role setup is documented in [`docs/DATABASE-MIGRATIONS.md`](docs/DATABASE-MIGRATIONS.md). The API does not run migrations automatically when started outside the Compose stack.
+
+The native DSK identity works independently of Supabase. Email verification and recovery require SMTP configuration; production validation requires it. Supabase Auth is an optional external-identity adapter, not a database host. Organization and project access is checked by the API, including cross-organization denial.
+
+Useful commands:
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm db:verify-schema
+pnpm db:verify-auth
+pnpm db:verify-data-plane
+pnpm db:verify-sdk-e2e
+pnpm db:verify-rollback # only against a fully rolled-back disposable database
+```
+
+`pnpm db:verify-data-plane` and `pnpm db:verify-sdk-e2e` are destructive tests restricted to loopback PostgreSQL and create disposable roles/databases. Run them only against a dedicated test server with `DATA_PLANE_TEST_ALLOW_DESTRUCTIVE=1`; see the migration guide. A local PostgreSQL 17.12 run passed schema/auth/data-plane checks, SDK-over-HTTP signup and isolation, database deletion/recreation, and migration rollback. The current CI workflow also runs PostgreSQL migrations, SDK HTTP E2E, rollbacks, lint, typecheck, tests and build. Browser E2E, backup/restore and public deployment remain unverified.
+
+## SDK example
+
+```ts
+import { DskClient } from "@dsk-platform/sdk";
+
+const dsk = new DskClient({ baseUrl: "https://api.example.test/v1" });
+await dsk.login("developer@example.test", "your-user-password");
+const organizations = await dsk.listOrganizations();
+const projects = await dsk.listProjects(organizations[0].id);
+const result = await dsk.executeSql(
+  organizations[0].id,
+  projects[0].id,
+  "SELECT id FROM public.items WHERE owner_id = $1",
+  ["user-id"],
+);
+```
+
+For a browser app, use a same-origin API proxy base such as `/api/v1`; do not call `localhost` from browser code. The SDK keeps its session in memory only. Applications decide whether and how to persist credentials using their own threat model.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Authentication](docs/AUTHENTICATION.md)
 - [Security model](docs/SECURITY.md)
 - [Data model](docs/DATA-MODEL.md)
-- [Database migrations](docs/DATABASE-MIGRATIONS.md)
+- [Database migrations and local tests](docs/DATABASE-MIGRATIONS.md)
+- [Docker runtime and local stack](docs/DOCKER.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
+- [Production readiness and unverified requirements](docs/PRODUCTION-READINESS.md)
 
-## License
+## License and ownership
 
-No license has been selected yet. Until a LICENSE file is added, all rights are reserved.
-
-## Identity and ownership
-
-- The product's official name is **DSK DATABASE PLATFORM**.
-- The platform owner must be identified through a verified authentication identity; never invent or hardcode a personal owner ID.
-- Supabase Auth is the selected initial sign-in provider. Its subject ID is external identity, not the platform's internal primary key: store a stable DSK UUID and map it to the verified provider identity.
-- Choosing Supabase Auth for sign-in does not choose Supabase as the host for DSK customer databases or data-plane workloads.
-- Organization, project, database, table, row and user IDs must be generated and scoped by the platform. They must not be copied from unrelated projects or assumed to belong to the owner.
-- Never commit passwords, access tokens, private keys or database connection secrets.
+The repository does not yet contain a root `LICENSE` file; it is **not yet licensed as an open-source product**. Choose and add a project license before describing the platform itself as open source. The official product name is **DSK DATABASE PLATFORM**. The platform owner must be established through the verified DSK identity/bootstrap process; never invent or hardcode a personal owner ID. Never commit passwords, access tokens, encryption keys or database connection secrets.

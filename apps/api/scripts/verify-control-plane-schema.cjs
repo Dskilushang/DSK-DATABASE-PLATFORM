@@ -16,6 +16,14 @@ const requiredTables = [
   "dsk_organization_members",
   "dsk_projects",
   "dsk_project_members",
+  "dsk_platform_members",
+  "dsk_project_databases",
+  "dsk_user_password_credentials",
+  "dsk_sessions",
+  "dsk_session_refresh_tokens",
+  "dsk_auth_action_tokens",
+  "dsk_auth_rate_limits",
+  "dsk_project_query_usage",
 ];
 
 if (!connectionString) {
@@ -59,7 +67,7 @@ async function main() {
     assert.deepEqual(
       tableResult.rows.map(({ table_name }) => table_name).sort(),
       [...requiredTables].sort(),
-      "The initial control-plane tables must all exist",
+      "The control-plane tables must all exist",
     );
 
     const migrationResult = await client.query(
@@ -67,8 +75,32 @@ async function main() {
     );
     assert.equal(
       migrationResult.rows[0].count,
-      1,
-      "Expected exactly one applied migration",
+      5,
+      "Expected control-plane, authentication, and SQL gateway migrations to be applied",
+    );
+    const seededPlatformMembers = await client.query(
+      "SELECT count(*)::integer AS count FROM public.dsk_platform_members",
+    );
+    assert.equal(
+      seededPlatformMembers.rows[0].count,
+      0,
+      "No platform owner or administrator is pre-created",
+    );
+    const seededProjectDatabases = await client.query(
+      "SELECT count(*)::integer AS count FROM public.dsk_project_databases",
+    );
+    assert.equal(
+      seededProjectDatabases.rows[0].count,
+      0,
+      "No customer database resource is pre-created",
+    );
+    const seededQueryUsage = await client.query(
+      "SELECT count(*)::integer AS count FROM public.dsk_project_query_usage",
+    );
+    assert.equal(
+      seededQueryUsage.rows[0].count,
+      0,
+      "No project query usage is pre-created",
     );
 
     await client.query("BEGIN");
@@ -91,12 +123,97 @@ async function main() {
     );
     const otherOrgMemberId = otherOrgMemberResult.rows[0].id;
 
-    const providerSubject = randomUUID();
     await client.query(
+      `INSERT INTO public.dsk_platform_members
+         (user_id, role, granted_by_user_id)
+       VALUES ($1, 'owner', NULL)`,
+      [owner.id],
+    );
+    await client.query(
+      `INSERT INTO public.dsk_platform_members
+         (user_id, role, granted_by_user_id)
+       VALUES ($1, 'admin', $2)`,
+      [memberId, owner.id],
+    );
+    await expectPostgresError(
+      client,
+      "second_platform_owner_probe",
+      "23505",
+      () =>
+        client.query(
+          `INSERT INTO public.dsk_platform_members
+           (user_id, role, granted_by_user_id)
+         VALUES ($1, 'owner', NULL)`,
+          [otherOrgMemberId],
+        ),
+    );
+    await expectPostgresError(
+      client,
+      "invalid_platform_grantor_probe",
+      "23514",
+      () =>
+        client.query(
+          `INSERT INTO public.dsk_platform_members
+           (user_id, role, granted_by_user_id)
+         VALUES ($1, 'admin', NULL)`,
+          [otherOrgMemberId],
+        ),
+    );
+
+    const providerSubject = randomUUID();
+    const identityResult = await client.query(
       `INSERT INTO public.dsk_user_identities
          (user_id, provider, provider_subject, email, email_verified_at)
-       VALUES ($1, 'supabase', $2, $3, now())`,
+       VALUES ($1, 'supabase', $2, $3, now())
+       RETURNING id, status`,
       [owner.id, providerSubject, `owner-${providerSubject}@example.test`],
+    );
+    const ownerIdentity = identityResult.rows[0];
+    assert.equal(ownerIdentity.status, "active");
+    await expectPostgresError(
+      client,
+      "invalid_identity_status_probe",
+      "23514",
+      () =>
+        client.query(
+          "UPDATE public.dsk_user_identities SET status = 'deleted' WHERE id = $1",
+          [ownerIdentity.id],
+        ),
+    );
+    await expectPostgresError(
+      client,
+      "invalid_password_hash_probe",
+      "23514",
+      () =>
+        client.query(
+          `INSERT INTO public.dsk_user_password_credentials (user_id, password_hash)
+           VALUES ($1, 'short')`,
+          [memberId],
+        ),
+    );
+    await expectPostgresError(
+      client,
+      "invalid_session_hash_probe",
+      "23514",
+      () =>
+        client.query(
+          `INSERT INTO public.dsk_sessions (
+             user_id, access_token_hash, access_expires_at, refresh_expires_at
+           ) VALUES ($1, $2, now() + interval '1 hour', now() + interval '2 hours')`,
+          [memberId, Buffer.alloc(31)],
+        ),
+    );
+    await expectPostgresError(
+      client,
+      "invalid_auth_action_purpose_probe",
+      "23514",
+      () =>
+        client.query(
+          `INSERT INTO public.dsk_auth_action_tokens
+             (identity_id, purpose, token_hash, expires_at)
+           VALUES ($1, 'unsupported', $2, now() + interval '1 hour')`,
+          [ownerIdentity.id, Buffer.alloc(32)],
+        ),
     );
     await expectPostgresError(client, "duplicate_identity_probe", "23505", () =>
       client.query(
@@ -135,6 +252,42 @@ async function main() {
     );
     const projectId = projectResult.rows[0].id;
     assert.equal(projectResult.rows[0].status, "pending");
+    const projectToken = projectId.replaceAll("-", "").toLowerCase();
+    const projectDatabase = await client.query(
+      `INSERT INTO public.dsk_project_databases (
+         project_id, cluster_id, database_name, runtime_role_name
+       ) VALUES ($1, 'ci-smoke', $2, $3)
+       RETURNING status`,
+      [projectId, `dsk_${projectToken}`, `dsk_app_${projectToken}`],
+    );
+    assert.equal(projectDatabase.rows[0].status, "provisioning");
+
+    const invalidDatabaseProject = await client.query(
+      `INSERT INTO public.dsk_projects (organization_id, name, slug)
+       VALUES ($1, 'Invalid database resource project', $2)
+       RETURNING id`,
+      [orgOneId, `invalid-db-${randomUUID().replaceAll("-", "").slice(0, 12)}`],
+    );
+    const invalidDatabaseProjectId = invalidDatabaseProject.rows[0].id;
+    const invalidDatabaseToken = invalidDatabaseProjectId
+      .replaceAll("-", "")
+      .toLowerCase();
+    await expectPostgresError(
+      client,
+      "invalid_project_database_cluster_probe",
+      "23514",
+      () =>
+        client.query(
+          `INSERT INTO public.dsk_project_databases (
+             project_id, cluster_id, database_name, runtime_role_name
+           ) VALUES ($1, 'Invalid Cluster', $2, $3)`,
+          [
+            invalidDatabaseProjectId,
+            `dsk_${invalidDatabaseToken}`,
+            `dsk_app_${invalidDatabaseToken}`,
+          ],
+        ),
+    );
 
     await client.query(
       `INSERT INTO public.dsk_project_members

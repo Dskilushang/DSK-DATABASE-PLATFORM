@@ -1,5 +1,6 @@
 // @ts-check
 import node from "@prisma/composer/node";
+import { rawHttpContract } from "@prisma/composer/http";
 import { compute, rawPostgres } from "@prisma/composer-prisma-cloud";
 
 export default compute({
@@ -11,4 +12,5 @@ export default compute({
     entry: "main.js",
     dependencies: "external",
   }),
+  expose: { http: rawHttpContract },
 });

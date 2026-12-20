@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: dsk_platform
       POSTGRES_USER: dsk_platform
-      POSTGRES_PASSWORD: dsk_local_dev_only
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dsk_local_dev_only}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -16,6 +16,69 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: dsk-platform-migrate
+    restart: "no"
+    command: ["pnpm", "db:migrate"]
+    env_file:
+      - .env
+      - .env.migrations
+    environment:
+      NODE_ENV: development
+      MIGRATION_DATABASE_URL: postgresql://dsk_platform:${POSTGRES_PASSWORD:-dsk_local_dev_only}@postgres:5432/dsk_platform
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: dsk-platform-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      API_PORT: 4000
+      DATABASE_URL: postgresql://dsk_platform:${POSTGRES_PASSWORD:-dsk_local_dev_only}@postgres:5432/dsk_platform
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  console:
+    build:
+      context: .
+      dockerfile: apps/console/Dockerfile
+      args:
+        DSK_API_PROXY_ORIGIN: http://api:4000
+    container_name: dsk-platform-console
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   dsk_platform_pgdata:
