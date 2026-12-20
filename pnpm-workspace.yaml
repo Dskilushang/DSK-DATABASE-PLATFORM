@@ -5,3 +5,14 @@ packages:
   - "apps/console"
   - "packages/contracts"
   - "packages/sdk"
+
+# pnpm 12 requires explicit approval for dependency build scripts.
+allowBuilds:
+  esbuild: true
+
+# Keep the Effect constellation aligned with Prisma Composer's runtime.
+overrides:
+  "@effect/platform-bun": 4.1.4
+  "@effect/platform-node": 4.1.4
+  "@effect/platform-node-shared": 4.1.4
+  effect: 4.1.4
