@@ -1,0 +1,110 @@
+name: Reconcile pnpm lockfile
+
+on:
+  push:
+    branches:
+      - integration/pr4-main-reconciliation
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-and-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: dsk_platform_test
+          POSTGRES_USER: dsk_test
+          POSTGRES_PASSWORD: dsk_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dsk_test -d dsk_platform_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integration/pr4-main-reconciliation
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate lockfile with the selected pnpm version
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+      - name: Verify frozen installation
+        run: pnpm install --frozen-lockfile
+      - name: Apply control-plane migrations
+        run: pnpm db:migrate
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Verify migrated schema
+        run: pnpm db:verify-schema
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Build API and SDK
+        run: |
+          pnpm --filter @dsk-platform/api build
+          pnpm --filter @dsk-platform/sdk build
+      - name: Verify native auth
+        run: pnpm db:verify-auth
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Verify isolated project database provisioning
+        run: pnpm db:verify-data-plane
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+          DATA_PLANE_ADMIN_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/postgres
+          DATA_PLANE_CREDENTIALS_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          DATA_PLANE_TEST_ALLOW_DESTRUCTIVE: "1"
+      - name: Create least-privilege SDK test role
+        working-directory: apps/api
+        run: |
+          node <<'NODE'
+          const { Client } = require("pg");
+          const client = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
+          client.connect()
+            .then(() => client.query("CREATE ROLE dsk_sdk_e2e LOGIN PASSWORD 'dsk_sdk_e2e_only' CREATEDB CREATEROLE NOSUPERUSER"))
+            .finally(() => client.end())
+            .catch((error) => { console.error(error); process.exitCode = 1; });
+          NODE
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Verify SDK HTTP end-to-end flows
+        run: pnpm db:verify-sdk-e2e
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+          DATA_PLANE_ADMIN_DATABASE_URL: postgresql://dsk_sdk_e2e:dsk_sdk_e2e_only@127.0.0.1:5432/postgres
+          DATA_PLANE_CLUSTER_ID: ci-sdk-e2e
+          DATA_PLANE_CREDENTIALS_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          DATA_PLANE_TEST_ALLOW_DESTRUCTIVE: "1"
+      - name: Lint, typecheck, test and build
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: Validate and build Docker Compose images
+        run: |
+          cp .env.example .env
+          cp .env.migrations.example .env.migrations
+          docker compose config --quiet
+          docker compose build api migrate console
+      - name: Commit regenerated lockfile
+        run: |
+          if git diff --quiet -- pnpm-lock.yaml; then
+            echo "Lockfile already matches pnpm 12.23.0."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          git commit -m "chore: regenerate lockfile with pnpm 12.23.0"
+          git push origin HEAD:integration/pr4-main-reconciliation
