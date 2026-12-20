@@ -92,7 +92,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session } = useWorkspace();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const title = titles[pathname] ?? "Project";
+  const title = pathname.includes("/members") ? "Organization members" : titles[pathname] ?? "Project";
 
   useEffect(() => setMobileNavOpen(false), [pathname]);
 
