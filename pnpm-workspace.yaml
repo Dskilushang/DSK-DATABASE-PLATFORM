@@ -4,3 +4,14 @@ packages:
   - "apps/api"
   - "apps/console"
   - "packages/contracts"
+
+# pnpm 12 requires explicit approval for dependency build scripts.
+allowBuilds:
+  esbuild: true
+
+# Pin the effect constellation to the versions Composer's engine needs.
+overrides:
+  "@effect/platform-bun": 4.1.4
+  "@effect/platform-node": 4.1.4
+  "@effect/platform-node-shared": 4.1.4
+  effect: 4.1.4
