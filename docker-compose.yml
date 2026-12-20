@@ -23,6 +23,7 @@ services:
       dockerfile: apps/api/Dockerfile
     container_name: dsk-platform-migrate
     restart: "no"
+    command: ["pnpm", "db:migrate"]
     env_file:
       - .env
       - .env.migrations
