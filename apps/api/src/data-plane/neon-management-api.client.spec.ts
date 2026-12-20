@@ -25,7 +25,7 @@ describe("NeonManagementApiClient", () => {
 
   it("fails closed unless all Neon account settings are present", () => {
     expect(createClient({ NEON_API_KEY: CONFIG.NEON_API_KEY }).isConfigured).toBe(false);
-    expect(() => createClient({ NEON_API_KEY: CONFIG.NEON_API_KEY }).getProject("project-12345678"))
+    await expect(createClient({ NEON_API_KEY: CONFIG.NEON_API_KEY }).getProject("project-12345678"))
       .rejects.toThrow("requires NEON_API_KEY, NEON_ORG_ID and NEON_REGION_ID");
   });
 
