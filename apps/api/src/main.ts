@@ -4,6 +4,9 @@ import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { json } from "express";
 import { AppModule } from "./app.module";
+import service from "./service.mjs";
+
+const DEFAULT_CORS_ORIGIN = "http://localhost:3000";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
@@ -16,7 +19,7 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix("v1");
   app.enableCors({
-    origin: config.getOrThrow<string>("CORS_ORIGIN").split(","),
+    origin: (config.get<string>("CORS_ORIGIN") ?? DEFAULT_CORS_ORIGIN).split(","),
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   });
@@ -29,7 +32,10 @@ async function bootstrap(): Promise<void> {
   );
   app.enableShutdownHooks();
 
-  await app.listen(config.getOrThrow<number>("API_PORT"), "0.0.0.0");
+  const port = config.get<string>("COMPOSER_DB_URL")
+    ? service.port()
+    : config.getOrThrow<number>("API_PORT");
+  await app.listen(port, "0.0.0.0");
 }
 
 const logger = new Logger("Bootstrap");
