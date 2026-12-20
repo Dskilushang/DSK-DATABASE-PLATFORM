@@ -48,7 +48,9 @@ describe("NeonManagementApiClient", () => {
       projectId: "neon-project-12345678",
       branchId: "br-main-12345678",
     });
-    const [url, init] = fetchMock.mock.calls[0];
+    const createCall = fetchMock.mock.calls[0];
+    if (!createCall) throw new Error("Expected a Neon create-project request");
+    const [url, init] = createCall;
     expect(url).toBe("https://console.neon.tech/api/v2/projects");
     expect(init?.method).toBe("POST");
     expect(new Headers(init?.headers).get("Authorization")).toBe(
@@ -88,7 +90,9 @@ describe("NeonManagementApiClient", () => {
     });
 
     expect(uri).toContain("postgresql://dsk_app:");
-    const requestedUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    const connectionCall = fetchMock.mock.calls[0];
+    if (!connectionCall) throw new Error("Expected a Neon connection URI request");
+    const requestedUrl = new URL(String(connectionCall[0]));
     expect(requestedUrl.pathname).toBe(
       "/api/v2/projects/neon-project-12345678/connection_uri",
     );
@@ -107,10 +111,12 @@ describe("NeonManagementApiClient", () => {
 
     await expect(createClient().deleteProject("neon-project-12345678")).resolves.toBeUndefined();
 
-    expect(fetchMock.mock.calls[0][0]).toBe(
+    const deleteCall = fetchMock.mock.calls[0];
+    if (!deleteCall) throw new Error("Expected a Neon delete-project request");
+    expect(deleteCall[0]).toBe(
       "https://console.neon.tech/api/v2/projects/neon-project-12345678",
     );
-    expect(fetchMock.mock.calls[0][1]?.method).toBe("DELETE");
+    expect(deleteCall[1]?.method).toBe("DELETE");
   });
 
   it("does not leak provider response bodies or secrets in API errors", async () => {
