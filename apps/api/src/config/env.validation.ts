@@ -2,6 +2,8 @@ type Environment = Record<string, unknown>;
 
 const DEFAULT_PORT = 4000;
 const DEFAULT_CORS_ORIGIN = "http://localhost:3000";
+const DEFAULT_DATA_PLANE_DAILY_QUERY_LIMIT = 1_000;
+const MAX_DATA_PLANE_DAILY_QUERY_LIMIT = 1_000_000;
 const UNSUPPORTED_DATA_PLANE_URL_OPTIONS = new Set([
   "database",
   "dbname",
@@ -81,6 +83,10 @@ export function validateEnvironment(environment: Environment): Environment {
       "DATABASE_URL must use the postgres:// or postgresql:// scheme",
     );
   }
+  const controlPlaneDatabaseName = postgresDatabaseName(parsedDatabaseUrl);
+  if (!controlPlaneDatabaseName) {
+    throw new Error("DATABASE_URL must target a named PostgreSQL database");
+  }
 
   const dataPlaneAdminUrlValue = environment.DATA_PLANE_ADMIN_DATABASE_URL;
   const dataPlaneClusterIdValue = environment.DATA_PLANE_CLUSTER_ID;
@@ -111,10 +117,11 @@ export function validateEnvironment(environment: Environment): Environment {
         "DATA_PLANE_ADMIN_DATABASE_URL must be a valid PostgreSQL connection URL",
       );
     }
+    const dataPlaneDatabaseName = postgresDatabaseName(parsedDataPlaneUrl);
     if (
       !["postgres:", "postgresql:"].includes(parsedDataPlaneUrl.protocol) ||
       parsedDataPlaneUrl.hostname === "" ||
-      !postgresDatabaseName(parsedDataPlaneUrl) ||
+      !dataPlaneDatabaseName ||
       parsedDataPlaneUrl.username === "" ||
       parsedDataPlaneUrl.password === "" ||
       parsedDataPlaneUrl.hash !== ""
@@ -142,8 +149,7 @@ export function validateEnvironment(environment: Environment): Environment {
       parsedDataPlaneUrl.hostname === parsedDatabaseUrl.hostname &&
       (parsedDataPlaneUrl.port || "5432") ===
         (parsedDatabaseUrl.port || "5432") &&
-      postgresDatabaseName(parsedDataPlaneUrl) ===
-        postgresDatabaseName(parsedDatabaseUrl)
+      dataPlaneDatabaseName === controlPlaneDatabaseName
     ) {
       throw new Error(
         "DATA_PLANE_ADMIN_DATABASE_URL must target a maintenance database separate from DATABASE_URL",
@@ -166,6 +172,45 @@ export function validateEnvironment(environment: Environment): Environment {
 
     dataPlaneAdminDatabaseUrl = parsedDataPlaneUrl.toString();
     dataPlaneClusterId = dataPlaneClusterIdValue;
+  }
+
+  const credentialsKeyValue = environment.DATA_PLANE_CREDENTIALS_KEY;
+  let dataPlaneCredentialsKey: string | undefined;
+  if (credentialsKeyValue !== undefined) {
+    if (
+      typeof credentialsKeyValue !== "string" ||
+      !/^[a-fA-F0-9]{64}$/.test(credentialsKeyValue) ||
+      !dataPlaneAdminDatabaseUrl
+    ) {
+      throw new Error(
+        "DATA_PLANE_CREDENTIALS_KEY must be a 64-character hex key and requires project-database provisioning configuration",
+      );
+    }
+    dataPlaneCredentialsKey = credentialsKeyValue.toLowerCase();
+  } else if (
+    environment.NODE_ENV === "production" &&
+    dataPlaneAdminDatabaseUrl
+  ) {
+    throw new Error(
+      "DATA_PLANE_CREDENTIALS_KEY is required in production when project database provisioning is enabled",
+    );
+  }
+
+  const dailyQueryLimitValue =
+    environment.DATA_PLANE_DAILY_QUERY_LIMIT ??
+    DEFAULT_DATA_PLANE_DAILY_QUERY_LIMIT;
+  const dailyQueryLimit =
+    typeof dailyQueryLimitValue === "number"
+      ? dailyQueryLimitValue
+      : Number(dailyQueryLimitValue);
+  if (
+    !Number.isInteger(dailyQueryLimit) ||
+    dailyQueryLimit < 1 ||
+    dailyQueryLimit > MAX_DATA_PLANE_DAILY_QUERY_LIMIT
+  ) {
+    throw new Error(
+      `DATA_PLANE_DAILY_QUERY_LIMIT must be an integer between 1 and ${MAX_DATA_PLANE_DAILY_QUERY_LIMIT}`,
+    );
   }
 
   const supabaseUrlValue = environment.SUPABASE_URL;
@@ -235,6 +280,49 @@ export function validateEnvironment(environment: Environment): Environment {
     platformOwnerBootstrapSecret = platformOwnerBootstrapSecretValue;
   }
 
+  const authSmtpUrlValue = environment.AUTH_SMTP_URL;
+  const authEmailFromValue = environment.AUTH_EMAIL_FROM;
+  let authSmtpUrl: string | undefined;
+  let authEmailFrom: string | undefined;
+
+  if (authSmtpUrlValue !== undefined || authEmailFromValue !== undefined) {
+    if (
+      typeof authSmtpUrlValue !== "string" ||
+      authSmtpUrlValue.trim() === "" ||
+      typeof authEmailFromValue !== "string" ||
+      authEmailFromValue.trim() !== authEmailFromValue ||
+      authEmailFromValue.length > 320 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmailFromValue)
+    ) {
+      throw new Error(
+        "AUTH_SMTP_URL and a valid AUTH_EMAIL_FROM address must be configured together",
+      );
+    }
+
+    let parsedSmtpUrl: URL;
+    try {
+      parsedSmtpUrl = new URL(authSmtpUrlValue);
+    } catch {
+      throw new Error("AUTH_SMTP_URL must be a valid SMTP URL");
+    }
+    if (
+      !["smtp:", "smtps:"].includes(parsedSmtpUrl.protocol) ||
+      parsedSmtpUrl.hostname === "" ||
+      parsedSmtpUrl.hash !== "" ||
+      (parsedSmtpUrl.username === "") !== (parsedSmtpUrl.password === "")
+    ) {
+      throw new Error(
+        "AUTH_SMTP_URL must use smtp:// or smtps://, include a host, and not contain a fragment",
+      );
+    }
+    authSmtpUrl = authSmtpUrlValue;
+    authEmailFrom = authEmailFromValue;
+  } else if (environment.NODE_ENV === "production") {
+    throw new Error(
+      "AUTH_SMTP_URL and AUTH_EMAIL_FROM are required in production for native email verification and account recovery",
+    );
+  }
+
   const corsOriginValue = environment.CORS_ORIGIN ?? DEFAULT_CORS_ORIGIN;
   if (typeof corsOriginValue !== "string") {
     throw new Error("CORS_ORIGIN must be a comma-separated list of origins");
@@ -269,17 +357,24 @@ export function validateEnvironment(environment: Environment): Environment {
     ...environment,
     API_PORT: port,
     CORS_ORIGIN: origins.join(","),
+    DATA_PLANE_DAILY_QUERY_LIMIT: dailyQueryLimit,
     ...(dataPlaneAdminDatabaseUrl && dataPlaneClusterId
       ? {
           DATA_PLANE_ADMIN_DATABASE_URL: dataPlaneAdminDatabaseUrl,
           DATA_PLANE_CLUSTER_ID: dataPlaneClusterId,
         }
       : {}),
+    ...(dataPlaneCredentialsKey
+      ? { DATA_PLANE_CREDENTIALS_KEY: dataPlaneCredentialsKey }
+      : {}),
     ...(supabaseUrl && supabaseAnonKey
       ? { SUPABASE_URL: supabaseUrl, SUPABASE_ANON_KEY: supabaseAnonKey }
       : {}),
     ...(platformOwnerBootstrapSecret
       ? { PLATFORM_OWNER_BOOTSTRAP_SECRET: platformOwnerBootstrapSecret }
+      : {}),
+    ...(authSmtpUrl && authEmailFrom
+      ? { AUTH_SMTP_URL: authSmtpUrl, AUTH_EMAIL_FROM: authEmailFrom }
       : {}),
   };
 }

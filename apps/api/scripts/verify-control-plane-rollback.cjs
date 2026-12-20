@@ -17,6 +17,12 @@ const applicationTables = [
   "dsk_project_members",
   "dsk_platform_members",
   "dsk_project_databases",
+  "dsk_user_password_credentials",
+  "dsk_sessions",
+  "dsk_session_refresh_tokens",
+  "dsk_auth_action_tokens",
+  "dsk_auth_rate_limits",
+  "dsk_project_query_usage",
 ];
 
 if (!connectionString) {

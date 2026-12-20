@@ -1,35 +1,145 @@
-const capabilities = [
-  ["PostgreSQL projects", "Provision isolated database projects with controlled lifecycle operations."],
-  ["Identity and access", "Manage users, organizations, roles and server-enforced permissions."],
-  ["APIs and realtime", "Expose governed APIs and stream authorized database changes."],
-  ["Storage and functions", "Add object storage, signed access and background execution."],
-  ["Backups and observability", "Operate with recovery plans, audit trails, metrics and alerts."],
-];
+"use client";
 
-export default function HomePage() {
+import Link from "next/link";
+import { Icon } from "../components/icons";
+import {
+  EmptyState,
+  HealthRow,
+  MetricCard,
+  Notice,
+  PageHeading,
+  Panel,
+  SectionTitle,
+  StatusBadge,
+} from "../components/ui";
+import { useWorkspace } from "../components/workspace-provider";
+
+export default function OverviewPage() {
+  const { apiStatus, databaseStatus, projects, projectsLoaded, session } = useWorkspace();
+  const projectCount = projectsLoaded ? String(projects.length) : "—";
+  const projectDetail = projectsLoaded
+    ? "From your accessible organizations"
+    : session
+      ? "Open Projects to load workspace data"
+      : "Sign in to load your workspace";
+
   return (
-    <main className="shell">
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark">D</span> DSK DATABASE PLATFORM</div>
-        <span className="status">FOUNDATION BUILD</span>
-      </header>
-      <section className="hero">
-        <p className="eyebrow">DATABASE INFRASTRUCTURE, UNDER YOUR CONTROL</p>
-        <h1>One platform.<br /><span>Reliable data services.</span></h1>
-        <p className="intro">A modular platform for database projects, secure APIs, identity, realtime data and cloud operations.</p>
-        <div className="notice"><strong>Development status</strong><br />This is the initial product foundation. Database provisioning, authentication and customer data services are not enabled yet.</div>
-      </section>
-      <section className="grid" aria-label="Platform capabilities">
-        {capabilities.map(([title, description], index) => (
-          <article className="capability" key={title}>
-            <span className="number">0{index + 1}</span>
-            <h2>{title}</h2>
-            <p>{description}</p>
-            <span className="planned">PLANNED MODULE</span>
-          </article>
-        ))}
-      </section>
-      <footer>DSK Database Platform · Built with security and operational correctness as core requirements.</footer>
-    </main>
+    <>
+      <PageHeading
+        eyebrow="WORKSPACE / OVERVIEW"
+        title="Your data platform, at a glance."
+        description="A secure control plane for DSK projects, identity and database services. Live values appear only when the API is connected."
+        action={
+          <Link className="button button-primary" href="/projects">
+            <Icon name="plus" size={16} />
+            Projects
+          </Link>
+        }
+      />
+
+      {apiStatus === "offline" ? (
+        <Notice tone="warning" title="Backend connection unavailable">
+          This console is not connected to the API right now. No project, database or activity data is being simulated.
+        </Notice>
+      ) : apiStatus === "online" && databaseStatus === "unavailable" ? (
+        <Notice tone="danger" title="Control-plane database is not ready">
+          The API process responds, but its readiness check cannot reach PostgreSQL. Data actions remain unavailable.
+        </Notice>
+      ) : null}
+
+      <div className="metric-grid">
+        <MetricCard
+          label="Accessible projects"
+          value={projectCount}
+          detail={projectDetail}
+          icon="layers"
+          tone="yellow"
+        />
+        <MetricCard
+          label="Project databases"
+          value="—"
+          detail="No database inventory endpoint"
+          icon="database"
+          tone="teal"
+        />
+        <MetricCard
+          label="API process"
+          value={apiStatus === "checking" ? "Checking" : apiStatus === "online" ? "Online" : "Offline"}
+          detail="Live liveness probe"
+          icon="server"
+          tone="blue"
+        />
+        <MetricCard
+          label="Active sessions"
+          value="—"
+          detail="Session inventory is private"
+          icon="shield"
+          tone="muted"
+        />
+      </div>
+
+      <div className="overview-grid">
+        <Panel className="overview-health" title="Service health" subtitle="Checks are read from the API; no infrastructure details are exposed to the browser.">
+          <div className="health-list">
+            <HealthRow
+              label="DSK API"
+              value={apiStatus === "checking" ? "Checking" : apiStatus === "online" ? "Operational" : "Unavailable"}
+              tone={apiStatus === "online" ? "success" : apiStatus === "checking" ? "warning" : "danger"}
+              detail="Liveness endpoint"
+            />
+            <HealthRow
+              label="Control-plane PostgreSQL"
+              value={databaseStatus === "checking" ? "Checking" : databaseStatus === "ready" ? "Ready" : "Unavailable"}
+              tone={databaseStatus === "ready" ? "success" : databaseStatus === "checking" ? "warning" : "danger"}
+              detail="Readiness endpoint"
+            />
+            <HealthRow
+              label="Project SQL gateway"
+              value="Not connected"
+              tone="neutral"
+              detail="No query execution API is available"
+            />
+          </div>
+          <div className="health-footnote">
+            <StatusBadge tone="warning">Preview scope</StatusBadge>
+            <span>Storage, realtime, functions and audit endpoints are not connected.</span>
+          </div>
+        </Panel>
+
+        <Panel className="overview-activity" title="Recent activity" subtitle="Audit events will appear here when an audit API is available.">
+          <EmptyState
+            icon="activity"
+            title="No activity feed connected"
+            description="There is no audit endpoint wired to this console. Nothing is fabricated for this view."
+          />
+        </Panel>
+      </div>
+
+      <Panel className="quick-links-panel">
+        <SectionTitle title="Continue building" detail="Core developer surfaces, with unsupported actions clearly marked." />
+        <div className="quick-links-grid">
+          <Link className="quick-link-card" href="/projects">
+            <span className="quick-link-icon quick-yellow"><Icon name="layers" size={18} /></span>
+            <span><strong>Projects</strong><small>View organizations and project status</small></span>
+            <Icon name="arrowRight" size={16} />
+          </Link>
+          <Link className="quick-link-card" href="/database">
+            <span className="quick-link-icon quick-teal"><Icon name="database" size={18} /></span>
+            <span><strong>Database explorer</strong><small>Schema discovery is awaiting an API</small></span>
+            <Icon name="arrowRight" size={16} />
+          </Link>
+          <Link className="quick-link-card" href="/auth">
+            <span className="quick-link-icon quick-blue"><Icon name="shield" size={18} /></span>
+            <span><strong>Identity & access</strong><small>Native DSK sign-in and session status</small></span>
+            <Icon name="arrowRight" size={16} />
+          </Link>
+        </div>
+      </Panel>
+
+      <div className="overview-bottom-note">
+        <span className="note-mark"><Icon name="spark" size={16} /></span>
+        <p><strong>Built for clear boundaries.</strong> Project SQL runs through an authenticated DSK gateway; PostgreSQL credentials stay server-side. Storage and realtime remain unavailable until their services are integrated.</p>
+      </div>
+    </>
   );
 }

@@ -86,7 +86,7 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
     reference: ProjectDatabaseReference,
     hooks: {
       beforeProvision?: () => Promise<void>;
-      afterProvision?: () => Promise<void>;
+      afterProvision?: (database: ProvisionedProjectDatabase) => Promise<void>;
     } = {},
   ): Promise<ProvisionedProjectDatabase> {
     const password = randomBytes(32).toString("base64url");
@@ -96,28 +96,22 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
       await this.ensureRuntimeRole(client, reference, password);
       await this.applyDatabaseGrants(client, reference);
       await this.configurePublicSchema(reference);
-      const provisioned = {
-        ...reference,
-        connectionString: this.runtimeConnectionString(reference, password),
-      };
-      await hooks.afterProvision?.();
+      const provisioned = { ...reference, runtimePassword: password };
+      await hooks.afterProvision?.(provisioned);
       return provisioned;
     });
   }
 
   async rotateCredentials(
     reference: ProjectDatabaseReference,
-    afterRotation?: () => Promise<void>,
+    afterRotation?: (database: ProvisionedProjectDatabase) => Promise<void>,
   ): Promise<ProvisionedProjectDatabase> {
     const password = randomBytes(32).toString("base64url");
     return this.withProjectLock(reference, async (client) => {
       await this.assertDatabaseOwnedByProvisioner(client, reference);
       await this.ensureRuntimeRole(client, reference, password);
-      const rotated = {
-        ...reference,
-        connectionString: this.runtimeConnectionString(reference, password),
-      };
-      await afterRotation?.();
+      const rotated = { ...reference, runtimePassword: password };
+      await afterRotation?.(rotated);
       return rotated;
     });
   }
@@ -166,6 +160,23 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
         `DROP ROLE IF EXISTS ${quoteIdentifier(reference.runtimeRoleName)}`,
       );
     });
+  }
+
+  createRuntimeConnectionString(
+    reference: ProjectDatabaseReference,
+    password: string,
+  ): string {
+    if (!password || reference.clusterId !== this.configuredClusterId) {
+      throw new Error("Project database credential does not match this cluster");
+    }
+    const expectedNames = projectDatabaseNames(reference.projectId);
+    if (
+      reference.databaseName !== expectedNames.databaseName ||
+      reference.runtimeRoleName !== expectedNames.runtimeRoleName
+    ) {
+      throw new Error("Project database resource names do not match its id");
+    }
+    return this.runtimeConnectionString(reference, password);
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -351,7 +362,9 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
     }
 
     const databaseName = quoteIdentifier(reference.databaseName);
-    await client.query(`CREATE DATABASE ${databaseName} ENCODING 'UTF8'`);
+    await client.query(
+      `CREATE DATABASE ${databaseName} TEMPLATE template0 ENCODING 'UTF8'`,
+    );
     try {
       await client.query(
         `COMMENT ON DATABASE ${databaseName} IS ${quoteLiteral(marker)}`,

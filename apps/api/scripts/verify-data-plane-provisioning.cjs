@@ -11,6 +11,12 @@ const {
 const {
   ProjectDatabaseService,
 } = require("../dist/data-plane/project-database.service");
+const {
+  ProjectDatabaseCredentialVault,
+} = require("../dist/data-plane/project-database-credential-vault");
+const {
+  ProjectDatabaseGatewayService,
+} = require("../dist/data-plane/project-database-gateway.service");
 
 require("dotenv").config({
   path: path.resolve(__dirname, "../../../.env.migrations"),
@@ -19,6 +25,7 @@ require("dotenv").config({
 const setupDatabaseUrl =
   process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
 const adminDatabaseUrl = process.env.DATA_PLANE_ADMIN_DATABASE_URL;
+const credentialsKey = process.env.DATA_PLANE_CREDENTIALS_KEY;
 const destructiveTestEnabled =
   process.env.DATA_PLANE_TEST_ALLOW_DESTRUCTIVE === "1";
 
@@ -74,6 +81,26 @@ function setDatabase(urlString, databaseName) {
   return url.toString();
 }
 
+async function getRuntimeConnectionString(client, vault, provisioner, reference) {
+  const result = await client.query(
+    `SELECT credential_ciphertext, credential_nonce, credential_auth_tag,
+            credential_key_version
+     FROM public.dsk_project_databases
+     WHERE project_id = $1`,
+    [reference.projectId],
+  );
+  const row = result.rows[0];
+  assert.ok(row, "project database metadata must exist");
+  assert.ok(row.credential_ciphertext, "runtime password must be encrypted in control-plane metadata");
+  const password = vault.decrypt(reference.projectId, {
+    version: row.credential_key_version,
+    ciphertext: row.credential_ciphertext,
+    nonce: row.credential_nonce,
+    authenticationTag: row.credential_auth_tag,
+  });
+  return provisioner.createRuntimeConnectionString(reference, password);
+}
+
 function sanitizeErrorForAnnotation(error) {
   const message =
     error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -110,10 +137,13 @@ async function main() {
       "Set DATA_PLANE_TEST_ALLOW_DESTRUCTIVE=1 only for an explicitly disposable local PostgreSQL server",
     );
   }
-  if (!setupDatabaseUrl || !adminDatabaseUrl) {
+  if (!setupDatabaseUrl || !adminDatabaseUrl || !credentialsKey) {
     throw new Error(
-      "Set MIGRATION_DATABASE_URL and DATA_PLANE_ADMIN_DATABASE_URL for a disposable PostgreSQL server",
+      "Set MIGRATION_DATABASE_URL, DATA_PLANE_ADMIN_DATABASE_URL and DATA_PLANE_CREDENTIALS_KEY for a disposable PostgreSQL server",
     );
+  }
+  if (!/^[a-fA-F0-9]{64}$/.test(credentialsKey)) {
+    throw new Error("DATA_PLANE_CREDENTIALS_KEY must be a 64-character hex key");
   }
 
   const setupUrl = new URL(setupDatabaseUrl);
@@ -150,7 +180,10 @@ async function main() {
   const setupClient = new Client({ connectionString: setupDatabaseUrl });
   let provisioner;
   let controlPool;
+  let databaseService;
   let projectDatabaseService;
+  let gatewayService;
+  let credentialVault;
   let fixtures;
   let firstReference;
   let secondReference;
@@ -183,9 +216,23 @@ async function main() {
     assert.equal(provisioner.isConfigured, true);
 
     controlPool = new Pool({ connectionString: setupDatabaseUrl });
+    databaseService = new DatabaseService(controlPool);
+    credentialVault = new ProjectDatabaseCredentialVault({
+      get: (key) =>
+        key === "DATA_PLANE_CREDENTIALS_KEY" ? credentialsKey : undefined,
+    });
     projectDatabaseService = new ProjectDatabaseService(
-      new DatabaseService(controlPool),
+      databaseService,
       provisioner,
+      credentialVault,
+    );
+    gatewayService = new ProjectDatabaseGatewayService(
+      databaseService,
+      provisioner,
+      credentialVault,
+      {
+        getOrThrow: () => Number(process.env.DATA_PLANE_DAILY_QUERY_LIMIT ?? 1_000),
+      },
     );
 
     await setupClient.query("BEGIN");
@@ -361,8 +408,23 @@ async function main() {
       assert.equal(row.database_status, "active");
     }
 
-    firstClient = new Client({ connectionString: first.connectionString });
-    secondClient = new Client({ connectionString: second.connectionString });
+    assert.equal(first.gateway, "ready");
+    assert.equal(second.gateway, "ready");
+    assert.equal("connectionString" in first, false, "runtime credentials must not be returned to clients");
+    const firstConnectionString = await getRuntimeConnectionString(
+      setupClient,
+      credentialVault,
+      provisioner,
+      firstReference,
+    );
+    const secondConnectionString = await getRuntimeConnectionString(
+      setupClient,
+      credentialVault,
+      provisioner,
+      secondReference,
+    );
+    firstClient = new Client({ connectionString: firstConnectionString });
+    secondClient = new Client({ connectionString: secondConnectionString });
     await firstClient.connect();
     await secondClient.connect();
 
@@ -371,6 +433,8 @@ async function main() {
     );
     assert.equal(identity.rows[0].role, firstReference.runtimeRoleName);
     assert.equal(identity.rows[0].database, firstReference.databaseName);
+    const encoding = await firstClient.query("SHOW server_encoding");
+    assert.equal(encoding.rows[0].server_encoding, "UTF8");
 
     await firstClient.query(
       "CREATE TABLE public.dsk_data_plane_smoke (id integer PRIMARY KEY)",
@@ -383,14 +447,78 @@ async function main() {
     );
     assert.deepEqual(ownData.rows, [{ id: 1 }]);
 
+    await gatewayService.executeSql(
+      fixtures.ownerId,
+      fixtures.organizationId,
+      fixtures.projectIds[0],
+      "CREATE TABLE public.dsk_gateway_isolation (id integer PRIMARY KEY, value text NOT NULL)",
+    );
+    await gatewayService.executeSql(
+      fixtures.ownerId,
+      fixtures.organizationId,
+      fixtures.projectIds[0],
+      "INSERT INTO public.dsk_gateway_isolation (id, value) VALUES ($1, $2)",
+      [1, "project-one"],
+    );
+    const gatewayOwnData = await gatewayService.executeSql(
+      fixtures.ownerId,
+      fixtures.organizationId,
+      fixtures.projectIds[0],
+      "SELECT id, value FROM public.dsk_gateway_isolation WHERE id = $1",
+      [1],
+    );
+    assert.deepEqual(gatewayOwnData.rows, [{ id: 1, value: "project-one" }]);
+    const boundInjectionValue = "value'; DROP TABLE public.dsk_gateway_isolation; --";
+    const boundValueResult = await gatewayService.executeSql(
+      fixtures.ownerId,
+      fixtures.organizationId,
+      fixtures.projectIds[0],
+      "SELECT $1::text AS value",
+      [boundInjectionValue],
+    );
+    assert.deepEqual(boundValueResult.rows, [{ value: boundInjectionValue }]);
+    await assert.rejects(
+      gatewayService.executeSql(
+        fixtures.ownerId,
+        fixtures.organizationId,
+        fixtures.projectIds[0],
+        "SELECT 1; SELECT 2",
+      ),
+      (error) => error?.getStatus?.() === 400,
+      "the prepared-statement gateway must reject multiple statements",
+    );
+    await assert.rejects(
+      secondClient.query("SELECT id, value FROM public.dsk_gateway_isolation"),
+      { code: "42P01" },
+      "a different project database must not see the first project's table",
+    );
+
+    const viewerRead = await gatewayService.executeSql(
+      fixtures.viewerId,
+      fixtures.organizationId,
+      fixtures.projectIds[0],
+      "SELECT id FROM public.dsk_gateway_isolation",
+    );
+    assert.deepEqual(viewerRead.rows, [{ id: 1 }]);
+    await assert.rejects(
+      gatewayService.executeSql(
+        fixtures.viewerId,
+        fixtures.organizationId,
+        fixtures.projectIds[0],
+        "INSERT INTO public.dsk_gateway_isolation (id, value) VALUES (2, 'blocked')",
+      ),
+      (error) => error?.getStatus?.() === 403,
+      "a project viewer must not execute write queries",
+    );
+
     await expectConnectionFailure(
-      setDatabase(first.connectionString, secondReference.databaseName),
+      setDatabase(firstConnectionString, secondReference.databaseName),
       "42501",
     );
     await expectConnectionFailure(
       setDatabase(
         replaceUrlRole(
-          first.connectionString,
+          firstConnectionString,
           probeRole,
           probePassword,
         ).toString(),
@@ -425,9 +553,16 @@ async function main() {
       );
       throw error;
     }
-    await expectConnectionFailure(first.connectionString, "28P01");
+    await expectConnectionFailure(firstConnectionString, "28P01");
+    assert.equal("connectionString" in rotated, false, "credential rotation must not return runtime secrets");
+    const rotatedConnectionString = await getRuntimeConnectionString(
+      setupClient,
+      credentialVault,
+      provisioner,
+      firstReference,
+    );
     const rotatedClient = new Client({
-      connectionString: rotated.connectionString,
+      connectionString: rotatedConnectionString,
     });
     await rotatedClient.connect();
     const rotatedIdentity = await rotatedClient.query(

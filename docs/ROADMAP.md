@@ -1,66 +1,70 @@
 # Product roadmap
 
-Roadmap items are planned until implementation and verification are recorded. The PostgreSQL data-plane CI smoke test has passed on this branch; current coverage includes provisioning, authorization, credential rotation, recovery after a metadata-activation failure, and cleanup. The current requirement is zero cloud spend, so no paid production provider is approved; AWS RDS is not guaranteed to remain free, and no AWS environment has been provisioned. This does not constitute production hosting, security or operations approval.
+Roadmap items are complete only when implementation and verification are both recorded. The current worktree has local evidence from native PostgreSQL 17.12. A prior GitHub Actions run for commit `2ef8a2a` passed its then-current workflow, but it did not include the SDK-over-HTTP E2E now configured here or verify this uncommitted worktree; no CI result covers the current local changes. Browser E2E, backup/restore drill, and public deployment also remain unverified. The current cost requirement is no cloud charges; no paid provider, domain purchase, or public hosting is approved.
 
 ## Phase 0 — Foundation
 
-- [x] Create repository and initial monorepo structure.
-- [x] Define control-plane/data-plane boundary.
-- [x] Add local PostgreSQL development service.
-- [x] Add API health endpoint and console landing page.
-- [x] Install dependencies and generate a reproducible lockfile.
-- [x] Configure CI to run build, lint, typecheck and tests.
-- [x] Add a PostgreSQL connection pool plus separate liveness/readiness probes (database integration verification remains environment-dependent).
+- [x] Define the control-plane/data-plane boundary and self-hostable direction.
+- [x] Add a local PostgreSQL 17 Compose service.
+- [x] Add API liveness/readiness endpoints and a Next.js console.
+- [x] Configure the pnpm workspace, frozen lockfile, and CI tasks.
+- [x] Add a PostgreSQL pool plus separate liveness/readiness probes.
 
 ## Phase 1 — Control plane
 
-- [x] Configure and document an explicit migration runner; migrations remain a separate deployment step from API startup.
-- [x] Add the DSK identity, organization and project schema; verify migration up/down and integrity constraints against PostgreSQL 17 in CI.
-- [x] Implement Supabase Auth token verification and transactional mapping to stable DSK UUIDs; add PostgreSQL 17 identity/concurrency smoke coverage to CI.
-- [x] Add a secret-gated, one-time initial platform-owner claim for verified identities without seeding users or hard-coding an email.
-- [x] Add authenticated organization creation/listing and organization-scoped project metadata routes with membership-based authorization.
-- [ ] Add member invitations and organization/project membership management for additional users.
-- [x] Enforce organization/project administrator permissions on the implemented database-provisioning and credential-rotation operations.
-- [ ] Extend membership and project-role enforcement to all future data-plane and management operations.
-- [ ] Audit events and request correlation.
-- [ ] API rate limiting and standardized errors.
+- [x] Add an explicit migration runner; migrations remain a deployment step separate from API startup.
+- [x] Add DSK identities, organizations, memberships, project roles, and platform-owner bootstrap.
+- [x] Implement native DSK registration, email verification, login, sessions, refresh rotation/replay revocation, recovery, and identity linking.
+- [x] Keep Supabase Auth optional and map verified identities to DSK-owned UUIDs.
+- [x] Implement authenticated organization/project routes and cross-organization denial in code/tests.
+- [x] Run migrations, schema/auth checks, and rollback checks on a disposable native PostgreSQL 17.12 server.
+- [ ] Add invitations and organization/project membership management.
+- [ ] Add protected audit events, request correlation, and IP/global rate limiting.
+- [ ] Observe a successful GitHub Actions run for the current worktree changes (the previous successful run was for commit `2ef8a2a`).
 
 ## Phase 2 — Secure PostgreSQL projects
 
-- [x] Add optional PostgreSQL cluster configuration and deterministic per-project database/runtime-role provisioning code.
-- [x] Issue project-specific credentials once, rotate them, and keep their passwords out of control-plane metadata.
-- [x] Add and execute the PostgreSQL 17 CI smoke test for database isolation, least-privilege roles, authorization, credential rotation, activation-failure recovery and resource cleanup.
-- [ ] Expand failure-injection and recovery coverage across the remaining provisioning and destructive lifecycle steps; review operational recovery procedures.
-- [ ] Select a production provider only after confirming that its ongoing cost meets the platform's budget; do not rely on a trial or time-limited free tier as a zero-cost guarantee.
-- [ ] If a suitable no-cost provider is verified and approved, provision and validate a private staging environment; otherwise keep using local PostgreSQL and ephemeral CI.
-- [ ] Implement customer-schema migration workflows and a SQL/API gateway.
-- [ ] Add durable provisioning jobs, retries, reconciliation, deletion and credential revocation workflows.
-- [ ] Add cross-tenant isolation coverage for all customer-data access paths.
+- [x] Add operator-configured PostgreSQL provisioning with deterministic per-project database/runtime-role names.
+- [x] Enforce non-superuser project runtime-role privileges in provisioning code.
+- [x] Encrypt runtime passwords in control-plane metadata; do not return DSNs or runtime passwords to clients.
+- [x] Add an authenticated single-prepared-statement SQL gateway with project membership checks, viewer read-only mode, time/column/row/serialized-byte bounds, and a per-project daily quota.
+- [x] Read gateway results with `pg-cursor` one row at a time; reject oversized responses while fetching rather than buffering the complete result set.
+- [x] Add a destructive native PostgreSQL 17 integration script for two-project provisioning, gateway access, isolation, least privilege, rotation, activation-failure recovery, and cleanup.
+- [x] Add authenticated database deletion and recreation; native SDK E2E verified the recreated database starts empty.
+- [x] Exercise signup, project creation, SQL, caps, and cross-tenant denial through the external TypeScript SDK over HTTP on native PostgreSQL.
+- [ ] Add durable provisioning jobs, reconciliation, and recovery after process/host crashes.
+- [ ] Add backup/restore with integrity verification and a successful restore drill.
+- [ ] Bound the memory cost of a single oversized PostgreSQL row and add query-cost/resource controls.
+- [ ] Add customer-schema migrations, REST/OpenAPI gateway, project API keys, and machine scopes.
+- [ ] Select a production provider only after current cost terms are reviewed and explicitly approved.
+- [ ] Test backups, network boundaries, and every customer-data path across tenants.
 
 ## Phase 3 — Developer experience
 
-- [ ] SQL editor and schema browser.
-- [ ] Migration workflow.
-- [ ] REST gateway and OpenAPI.
-- [ ] TypeScript SDK and CLI.
-- [ ] Import and export.
+- [x] Add an initial session-based TypeScript SDK for auth, organizations, projects, database lifecycle, and SQL gateway requests.
+- [x] Run an SDK-backed HTTP integration flow against native PostgreSQL, including database delete/recreate.
+- [x] Connect the console SQL editor and database lifecycle controls to authenticated API routes; keep runtime credentials out of browser responses.
+- [ ] Add a live schema/catalog explorer, browser-based console E2E, CLI, and generated OpenAPI documentation.
+- [ ] Add secure project API-key management before enabling public-key SDK flows.
 
 ## Phase 4 — Platform services
 
-- [ ] Realtime subscriptions.
-- [ ] Object storage and signed URLs.
-- [ ] Serverless functions and jobs.
-- [ ] Webhooks and event delivery.
+- [ ] Object storage and scoped signed access; the current console explicitly marks Storage unavailable.
+- [ ] Realtime subscriptions with private-channel authorization; the current console explicitly marks Realtime unavailable.
+- [ ] Sandboxed functions/jobs with OS-level isolation and resource limits; the current console explicitly marks Functions unavailable.
+- [ ] Webhook configuration, signatures, and delivery/retry state.
+- [ ] Invitations and broader organization administration.
 
 ## Phase 5 — Production operations
 
-- [ ] Automated backups and restore tests.
-- [ ] Point-in-time recovery.
-- [ ] Metrics, logs, tracing and alerts.
-- [ ] Quotas, usage metering and billing.
-- [ ] High availability and disaster recovery.
-- [ ] Security assessment and load testing.
+- [ ] Automated backups, retention policies, and actual restore tests.
+- [ ] Metrics, structured logs, tracing, protected audit events, and alerts.
+- [ ] Plan-aware quotas, usage metering, and billing; the current daily SQL cap is only a safety limit.
+- [ ] High availability, disaster recovery, operational runbooks, and incident response.
+- [ ] Security assessment and independent tenant-isolation review.
+- [ ] Docker/Compose API + console + reverse proxy deployment, TLS, secret provisioning, and monitoring validated on an operator-controlled host.
+- [ ] Obtain explicit approval for hosting/domain costs and verify public DNS/HTTPS accessibility.
 
 ## Release policy
 
-No phase is complete because its UI or code exists. Completion requires implementation, automated tests, operational documentation, execution evidence and review of failure and security cases.
+No phase is complete because its UI or code exists. Completion requires implementation, automated tests, execution evidence, operational documentation, and review of failure/security cases. Do not describe DSK as a finished or production-ready BaaS until native PostgreSQL integration, external-client and browser testing, backup/restore, public deployment, and security/operations gates pass.

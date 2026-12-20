@@ -10,12 +10,12 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { DskAuthenticatedRequest } from "../auth/auth.types";
-import { SupabaseAuthGuard } from "../auth/supabase-auth.guard";
+import { DskAuthGuard } from "../auth/dsk-auth.guard";
 import { CreateOrganizationDto, CreateProjectDto } from "./organization.dto";
 import { OrganizationService } from "./organization.service";
 
 @Controller("organizations")
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(DskAuthGuard)
 export class OrganizationsController {
   constructor(private readonly organizations: OrganizationService) {}
 

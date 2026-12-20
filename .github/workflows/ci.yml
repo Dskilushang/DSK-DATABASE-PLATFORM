@@ -5,6 +5,7 @@ on:
     branches: [main, "arena/**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,14 +47,59 @@ jobs:
           MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
       - name: Build API for PostgreSQL integration checks
         run: pnpm --filter @dsk-platform/api build
+      - name: Build TypeScript SDK for HTTP end-to-end checks
+        run: pnpm --filter @dsk-platform/sdk build
       - name: Verify isolated data-plane provisioning and credential rotation
         run: pnpm db:verify-data-plane
         env:
           MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
           DATA_PLANE_ADMIN_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/postgres
+          DATA_PLANE_CREDENTIALS_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           DATA_PLANE_TEST_ALLOW_DESTRUCTIVE: "1"
-      - name: Verify identity, owner bootstrap and project authorization on PostgreSQL
+      - name: Verify native auth, identity linking and tenant authorization on PostgreSQL
         run: pnpm db:verify-auth
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Create least-privilege provisioner role for SDK HTTP E2E
+        run: |
+          node <<'NODE'
+          const { Client } = require("pg");
+          const client = new Client({
+            connectionString: process.env.MIGRATION_DATABASE_URL,
+          });
+          async function main() {
+            await client.connect();
+            try {
+              await client.query(
+                "CREATE ROLE dsk_sdk_e2e LOGIN PASSWORD 'dsk_sdk_e2e_only' CREATEDB CREATEROLE NOSUPERUSER",
+              );
+            } finally {
+              await client.end();
+            }
+          }
+          main().catch((error) => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+        working-directory: apps/api
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Verify signup, project isolation and database lifecycle through the external SDK
+        run: pnpm db:verify-sdk-e2e
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+          DATA_PLANE_ADMIN_DATABASE_URL: postgresql://dsk_sdk_e2e:dsk_sdk_e2e_only@127.0.0.1:5432/postgres
+          DATA_PLANE_CLUSTER_ID: ci-sdk-e2e
+          DATA_PLANE_CREDENTIALS_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          DATA_PLANE_TEST_ALLOW_DESTRUCTIVE: "1"
+      - name: Roll back SQL gateway credential and usage migration
+        run: pnpm db:migrate:down
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
+      - name: Roll back native authentication migration
+        run: pnpm db:migrate:down
         env:
           MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
       - name: Roll back project database resource migration

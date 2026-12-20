@@ -1,6 +1,7 @@
-# The DSK control plane consists of the NestJS API, Next.js console and shared contracts.
+# DSK API, console, public SDK and shared contracts.
 # Legacy prototypes under apps/database-* are intentionally excluded from the workspace.
 packages:
   - "apps/api"
   - "apps/console"
   - "packages/contracts"
+  - "packages/sdk"

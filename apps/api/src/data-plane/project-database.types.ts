@@ -9,7 +9,7 @@ export interface ProjectDatabaseReference {
 }
 
 export interface ProvisionedProjectDatabase extends ProjectDatabaseReference {
-  connectionString: string;
+  runtimePassword: string;
 }
 
 export class ProjectDatabaseProvisioningInProgressError extends Error {

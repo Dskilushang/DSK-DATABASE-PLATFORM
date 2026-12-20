@@ -6,6 +6,7 @@ import {
 import { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { AuthService } from "./auth.service";
+import { NativeAuthService } from "./native-auth.service";
 import {
   SupabaseAuthenticatedUser,
   SupabaseAuthClient,
@@ -27,7 +28,7 @@ function authenticatedUser(
   };
 }
 
-function createHarness(configured = true) {
+function createHarness(configured = true, nativeAuth?: NativeAuthService) {
   const client = { query: jest.fn(), release: jest.fn() };
   const transaction = jest.fn(
     async (operation: (transactionClient: PoolClient) => Promise<unknown>) =>
@@ -44,7 +45,7 @@ function createHarness(configured = true) {
     getAuthenticatedUser,
   } as unknown as SupabaseAuthClient;
   const database = { transaction } as unknown as DatabaseService;
-  const service = new AuthService(supabaseAuth, database);
+  const service = new AuthService(supabaseAuth, database, nativeAuth);
 
   return { client, database, getAuthenticatedUser, service, transaction };
 }
@@ -65,6 +66,7 @@ describe("AuthService", () => {
       id: DSK_USER_ID,
       email: EMAIL,
       emailVerifiedAt: VERIFIED_AT,
+      authProvider: "supabase",
     });
     expect(getAuthenticatedUser).toHaveBeenCalledWith("verified-token");
     expect(client.query.mock.calls[0]?.[0]).toContain(
@@ -100,13 +102,14 @@ describe("AuthService", () => {
         rows: [
           {
             user_id: DSK_USER_ID,
-            status: "active",
+            user_status: "active",
+            identity_status: "active",
             email: "old@example.test",
             email_verified_at: new Date("2026-12-16T12:30:00.000Z"),
           },
         ],
       })
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 });
 
     const principal = await service.authenticateAccessToken("verified-token");
 
@@ -144,6 +147,50 @@ describe("AuthService", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it("authenticates DSK access tokens with Supabase unavailable", async () => {
+    const expectedPrincipal = {
+      id: DSK_USER_ID,
+      email: EMAIL,
+      emailVerifiedAt: VERIFIED_AT,
+      authProvider: "native" as const,
+      sessionId: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+    };
+    const authenticateNativeToken = jest
+      .fn()
+      .mockResolvedValue(expectedPrincipal);
+    const nativeAuth = {
+      authenticateAccessToken: authenticateNativeToken,
+    } as unknown as NativeAuthService;
+    const { getAuthenticatedUser, service, transaction } = createHarness(
+      false,
+      nativeAuth,
+    );
+    const token = `dsk_at_${"A".repeat(43)}`;
+
+    await expect(service.authenticateAccessToken(token)).resolves.toEqual(
+      expectedPrincipal,
+    );
+    expect(authenticateNativeToken).toHaveBeenCalledWith(token);
+    expect(getAuthenticatedUser).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("does not send other DSK token kinds to the optional provider", async () => {
+    const authenticateNativeToken = jest
+      .fn()
+      .mockRejectedValue(new UnauthorizedException());
+    const nativeAuth = {
+      authenticateAccessToken: authenticateNativeToken,
+    } as unknown as NativeAuthService;
+    const { getAuthenticatedUser, service } = createHarness(false, nativeAuth);
+
+    await expect(
+      service.authenticateAccessToken(`dsk_rt_${"A".repeat(43)}`),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(authenticateNativeToken).toHaveBeenCalledTimes(1);
+    expect(getAuthenticatedUser).not.toHaveBeenCalled();
+  });
+
   it("returns service unavailable when the Supabase Auth provider cannot be reached", async () => {
     const { getAuthenticatedUser, service, transaction } = createHarness();
     getAuthenticatedUser.mockRejectedValue(new Error("network unavailable"));
@@ -174,7 +221,8 @@ describe("AuthService", () => {
       rows: [
         {
           user_id: DSK_USER_ID,
-          status: "active",
+          user_status: "active",
+          identity_status: "active",
           email: EMAIL,
           email_verified_at: new Date(VERIFIED_AT),
         },
@@ -193,7 +241,8 @@ describe("AuthService", () => {
       rows: [
         {
           user_id: DSK_USER_ID,
-          status: "suspended",
+          user_status: "suspended",
+          identity_status: "active",
           email: EMAIL,
           email_verified_at: new Date(VERIFIED_AT),
         },
@@ -224,6 +273,7 @@ describe("AuthService", () => {
       id: DSK_USER_ID,
       email: null,
       emailVerifiedAt: null,
+      authProvider: "supabase",
     });
     expect(client.query.mock.calls[4]?.[1]).toEqual([
       DSK_USER_ID,

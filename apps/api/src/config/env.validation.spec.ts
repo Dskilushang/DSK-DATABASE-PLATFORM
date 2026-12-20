@@ -18,11 +18,14 @@ describe("validateEnvironment", () => {
     });
   });
 
-  it("rejects a missing or invalid PostgreSQL URL", () => {
+  it("rejects a missing, invalid, or unnamed PostgreSQL URL", () => {
     expect(() => validateEnvironment({})).toThrow("DATABASE_URL is required");
     expect(() =>
       validateEnvironment({ DATABASE_URL: "https://example.com/database" }),
     ).toThrow("DATABASE_URL must use the postgres:// or postgresql:// scheme");
+    expect(() =>
+      validateEnvironment({ DATABASE_URL: "postgresql://dsk_platform:secret@localhost" }),
+    ).toThrow("DATABASE_URL must target a named PostgreSQL database");
   });
 
   it("validates the optional project-database provisioning configuration", () => {
@@ -65,6 +68,24 @@ describe("validateEnvironment", () => {
       "DATA_PLANE_ADMIN_DATABASE_URL",
       "postgresql://dsk_provisioner:local-only@localhost:5432/postgres",
     );
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        DATA_PLANE_ADMIN_DATABASE_URL:
+          "postgresql://dsk_provisioner:local-only@localhost:5432/postgres",
+        DATA_PLANE_CLUSTER_ID: "local-dev",
+        DATA_PLANE_CREDENTIALS_KEY: "a".repeat(64),
+      }),
+    ).toHaveProperty("DATA_PLANE_CREDENTIALS_KEY", "a".repeat(64));
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        DATA_PLANE_ADMIN_DATABASE_URL:
+          "postgresql://dsk_provisioner:local-only@localhost:5432/postgres",
+        DATA_PLANE_CLUSTER_ID: "local-dev",
+        DATA_PLANE_CREDENTIALS_KEY: "not-a-key",
+      }),
+    ).toThrow("must be a 64-character hex key");
     expect(() =>
       validateEnvironment({
         ...validEnvironment,
@@ -80,9 +101,21 @@ describe("validateEnvironment", () => {
         DATA_PLANE_ADMIN_DATABASE_URL:
           "postgresql://dsk_provisioner:secret@db.example.com:5432/postgres?sslmode=verify-full",
         DATA_PLANE_CLUSTER_ID: "production",
+        DATA_PLANE_CREDENTIALS_KEY: "b".repeat(64),
         NODE_ENV: "production",
+        AUTH_SMTP_URL: "smtps://smtp.example.test",
+        AUTH_EMAIL_FROM: "no-reply@example.test",
       }),
     ).toHaveProperty("DATA_PLANE_CLUSTER_ID", "production");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        DATA_PLANE_ADMIN_DATABASE_URL:
+          "postgresql://dsk_provisioner:secret@db.example.com:5432/postgres?sslmode=verify-full",
+        DATA_PLANE_CLUSTER_ID: "production",
+        NODE_ENV: "production",
+      }),
+    ).toThrow("DATA_PLANE_CREDENTIALS_KEY is required in production");
     expect(() =>
       validateEnvironment({
         ...validEnvironment,
@@ -155,6 +188,54 @@ describe("validateEnvironment", () => {
     ).toThrow("SUPABASE_URL must be an HTTPS origin");
   });
 
+  it("validates optional SMTP delivery configuration for native authentication", () => {
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_SMTP_URL: "smtps://mailer:local-only@smtp.example.test:465",
+        AUTH_EMAIL_FROM: "no-reply@example.test",
+      }),
+    ).toMatchObject({
+      AUTH_SMTP_URL: "smtps://mailer:local-only@smtp.example.test:465",
+      AUTH_EMAIL_FROM: "no-reply@example.test",
+    });
+    expect(validateEnvironment(validEnvironment)).not.toHaveProperty(
+      "AUTH_SMTP_URL",
+    );
+
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_SMTP_URL: "smtps://mailer@smtp.example.test",
+      }),
+    ).toThrow("must be configured together");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_SMTP_URL: "https://smtp.example.test",
+        AUTH_EMAIL_FROM: "no-reply@example.test",
+      }),
+    ).toThrow("AUTH_SMTP_URL must use smtp:// or smtps://");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_SMTP_URL: "smtp://smtp.example.test",
+        AUTH_EMAIL_FROM: "not an address",
+      }),
+    ).toThrow("a valid AUTH_EMAIL_FROM address");
+    expect(() =>
+      validateEnvironment({ ...validEnvironment, NODE_ENV: "production" }),
+    ).toThrow("AUTH_SMTP_URL and AUTH_EMAIL_FROM are required in production");
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_SMTP_URL: "smtps://smtp.example.test",
+        AUTH_EMAIL_FROM: "no-reply@example.test",
+        NODE_ENV: "production",
+      }),
+    ).toHaveProperty("AUTH_EMAIL_FROM", "no-reply@example.test");
+  });
+
   it("accepts an optional strong owner-bootstrap secret and rejects weak values", () => {
     const secret = "s".repeat(32);
     expect(
@@ -186,6 +267,27 @@ describe("validateEnvironment", () => {
           SUPABASE_ANON_KEY: key,
         }),
       ).toThrow("must be a public anon/publishable key");
+    }
+  });
+
+  it("validates and normalizes the project SQL daily quota", () => {
+    expect(validateEnvironment(validEnvironment)).toHaveProperty(
+      "DATA_PLANE_DAILY_QUERY_LIMIT",
+      1_000,
+    );
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        DATA_PLANE_DAILY_QUERY_LIMIT: "2500",
+      }),
+    ).toHaveProperty("DATA_PLANE_DAILY_QUERY_LIMIT", 2_500);
+    for (const value of ["0", "1000001", "1.5", "invalid"]) {
+      expect(() =>
+        validateEnvironment({
+          ...validEnvironment,
+          DATA_PLANE_DAILY_QUERY_LIMIT: value,
+        }),
+      ).toThrow("DATA_PLANE_DAILY_QUERY_LIMIT must be an integer");
     }
   });
 

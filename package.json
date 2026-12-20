@@ -18,6 +18,7 @@
     "db:verify-schema": "corepack pnpm --filter @dsk-platform/api db:verify-schema",
     "db:verify-auth": "corepack pnpm --filter @dsk-platform/api db:verify-auth",
     "db:verify-data-plane": "corepack pnpm --filter @dsk-platform/api db:verify-data-plane",
+    "db:verify-sdk-e2e": "corepack pnpm --filter @dsk-platform/api db:verify-sdk-e2e",
     "db:verify-rollback": "corepack pnpm --filter @dsk-platform/api db:verify-rollback",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

@@ -15,10 +15,12 @@ import type {
   ProjectStatus,
 } from "../organizations/organization.service";
 import { PostgresProjectProvisioner } from "./postgres-project-provisioner";
+import { ProjectDatabaseCredentialVault } from "./project-database-credential-vault";
 import {
   ProjectDatabaseProvisioningInProgressError,
   ProjectDatabaseReference,
   ProjectDatabaseStatus,
+  type ProvisionedProjectDatabase,
 } from "./project-database.types";
 
 interface ProjectAccessRow {
@@ -35,12 +37,15 @@ export interface ProjectDatabaseCredentials {
   projectId: string;
   databaseName: string;
   status: "active";
-  connectionString: string;
-  notice: string;
+  gateway: "ready" | "not_configured";
 }
 
-const ONE_TIME_CREDENTIAL_NOTICE =
-  "Store this connection string securely. DSK does not store the password; rotate it if lost.";
+export interface ProjectDatabaseStatusSummary {
+  projectId: string;
+  projectStatus: ProjectStatus;
+  databaseStatus: ProjectDatabaseStatus | null;
+  gateway: "ready" | "not_configured" | "unavailable";
+}
 
 @Injectable()
 export class ProjectDatabaseService {
@@ -49,7 +54,62 @@ export class ProjectDatabaseService {
   constructor(
     private readonly database: DatabaseService,
     private readonly provisioner: PostgresProjectProvisioner,
+    private readonly credentialVault: ProjectDatabaseCredentialVault,
   ) {}
+
+  async getProjectDatabaseStatus(
+    userId: string,
+    organizationId: string,
+    projectId: string,
+  ): Promise<ProjectDatabaseStatusSummary> {
+    return this.database.transaction(async (client) => {
+      const result = await client.query<{
+        project_status: ProjectStatus;
+        organization_role: OrganizationRole;
+        project_role: ProjectRole | null;
+        database_status: ProjectDatabaseStatus | null;
+        has_encrypted_credential: boolean;
+      }>(
+        `SELECT p.status AS project_status,
+                om.role AS organization_role,
+                pm.role AS project_role,
+                d.status AS database_status,
+                d.credential_ciphertext IS NOT NULL AS has_encrypted_credential
+         FROM public.dsk_projects AS p
+         JOIN public.dsk_organization_members AS om
+           ON om.organization_id = p.organization_id
+          AND om.user_id = $3
+         LEFT JOIN public.dsk_project_members AS pm
+           ON pm.organization_id = p.organization_id
+          AND pm.project_id = p.id
+          AND pm.user_id = om.user_id
+         LEFT JOIN public.dsk_project_databases AS d
+           ON d.project_id = p.id
+         WHERE p.organization_id = $1 AND p.id = $2`,
+        [organizationId, projectId, userId],
+      );
+      const row = result.rows[0];
+      if (!row) throw new NotFoundException("Project not found");
+      if (
+        row.organization_role !== "owner" &&
+        row.organization_role !== "admin" &&
+        row.project_role === null
+      ) {
+        throw new NotFoundException("Project not found");
+      }
+
+      return {
+        projectId,
+        projectStatus: row.project_status,
+        databaseStatus: row.database_status,
+        gateway: !this.provisioner.isConfigured || !this.credentialVault.isConfigured
+          ? "not_configured"
+          : row.database_status === "active" && row.has_encrypted_credential
+            ? "ready"
+            : "unavailable",
+      };
+    });
+  }
 
   async provisionProjectDatabase(
     userId: string,
@@ -61,6 +121,11 @@ export class ProjectDatabaseService {
         "Data-plane PostgreSQL provisioning is not configured",
       );
     }
+    if (!this.credentialVault.isConfigured) {
+      throw new ServiceUnavailableException(
+        "Project database provisioning requires DATA_PLANE_CREDENTIALS_KEY so runtime credentials can remain server-side",
+      );
+    }
     const reference = this.provisioner.getReference(projectId);
     await this.reserveProvisioning(userId, organizationId, reference);
 
@@ -68,7 +133,8 @@ export class ProjectDatabaseService {
       const provisioned = await this.provisioner.provision(reference, {
         beforeProvision: () =>
           this.assertProvisioningReservation(userId, organizationId, reference),
-        afterProvision: () => this.markProjectDatabaseActive(reference),
+        afterProvision: (database) =>
+          this.markProjectDatabaseActive(reference, database.runtimePassword),
       });
       return this.credentialsResponse(provisioned);
     } catch (error) {
@@ -90,6 +156,79 @@ export class ProjectDatabaseService {
     }
   }
 
+  async deleteProjectDatabase(
+    userId: string,
+    organizationId: string,
+    projectId: string,
+  ): Promise<{ projectId: string; deleted: true; projectStatus: "pending" }> {
+    if (!this.provisioner.isConfigured) {
+      throw new ServiceUnavailableException(
+        "Data-plane PostgreSQL provisioning is not configured",
+      );
+    }
+    const reference = this.provisioner.getReference(projectId);
+    await this.reserveDatabaseDeletion(
+      userId,
+      organizationId,
+      reference,
+    );
+
+    try {
+      await this.provisioner.destroy(reference);
+    } catch (error) {
+      await this.markDatabaseDeletionFailed(reference).catch(() => undefined);
+      this.logger.error(
+        `Project database deletion failed for project ${projectId}`,
+      );
+      throw new ServiceUnavailableException(
+        "The project database could not be deleted and remains blocked from gateway access",
+        { cause: error },
+      );
+    }
+
+    try {
+      await this.database.transaction(async (client) => {
+        const databaseResult = await client.query(
+          `DELETE FROM public.dsk_project_databases
+           WHERE project_id = $1 AND cluster_id = $2
+             AND database_name = $3 AND runtime_role_name = $4
+             AND status = 'deleting'`,
+          [
+            reference.projectId,
+            reference.clusterId,
+            reference.databaseName,
+            reference.runtimeRoleName,
+          ],
+        );
+        if (databaseResult.rowCount !== 1) {
+          throw new Error(
+            "Project database metadata changed during deletion",
+          );
+        }
+
+        const projectResult = await client.query(
+          `UPDATE public.dsk_projects
+           SET status = 'pending'
+           WHERE id = $1 AND organization_id = $2 AND status = 'deleting'`,
+          [reference.projectId, organizationId],
+        );
+        if (projectResult.rowCount !== 1) {
+          throw new Error("Project metadata changed during database deletion");
+        }
+      });
+    } catch (error) {
+      this.logger.error(
+        `Project database metadata cleanup failed for project ${projectId}`,
+      );
+      throw new ServiceUnavailableException(
+        "PostgreSQL resources were removed, but project metadata cleanup failed; retry the deletion to reconcile it",
+        { cause: error },
+      );
+    }
+
+    return { projectId: reference.projectId, deleted: true, projectStatus: "pending" };
+  }
+
   async rotateProjectDatabaseCredentials(
     userId: string,
     organizationId: string,
@@ -100,17 +239,36 @@ export class ProjectDatabaseService {
         "Data-plane PostgreSQL provisioning is not configured",
       );
     }
+    if (!this.credentialVault.isConfigured) {
+      throw new ServiceUnavailableException(
+        "Credential rotation requires DATA_PLANE_CREDENTIALS_KEY so the new runtime credential can remain server-side",
+      );
+    }
     const reference = this.provisioner.getReference(projectId);
     await this.reserveCredentialRotation(userId, organizationId, reference);
 
+    let credentialPersistenceFailed = false;
     try {
       const provisioned = await this.provisioner.rotateCredentials(
         reference,
-        () => this.markCredentialRotationComplete(reference),
+        async (database) => {
+          try {
+            await this.markCredentialRotationComplete(
+              reference,
+              database.runtimePassword,
+            );
+          } catch (error) {
+            credentialPersistenceFailed = true;
+            throw error;
+          }
+        },
       );
       return this.credentialsResponse(provisioned);
     } catch (error) {
-      await this.resetCredentialRotation(reference).catch(() => undefined);
+      const recoverStatus = credentialPersistenceFailed
+        ? this.markCredentialRotationFailed(reference)
+        : this.resetCredentialRotation(reference);
+      await recoverStatus.catch(() => undefined);
       if (error instanceof ProjectDatabaseProvisioningInProgressError) {
         throw new ConflictException(
           "Project database maintenance is already in progress",
@@ -209,6 +367,79 @@ export class ProjectDatabaseService {
     });
   }
 
+  private async reserveDatabaseDeletion(
+    userId: string,
+    organizationId: string,
+    reference: ProjectDatabaseReference,
+  ): Promise<void> {
+    await this.database.transaction(async (client) => {
+      const access = await this.requireProjectAdmin(
+        client,
+        userId,
+        organizationId,
+        reference.projectId,
+        true,
+      );
+      if (access.project_status === "provisioning") {
+        throw new ConflictException(
+          "Wait for project database provisioning to finish before deleting it",
+        );
+      }
+
+      const existing = await client.query<ProjectDatabaseRow>(
+        `SELECT project_id::text AS "projectId", cluster_id AS "clusterId",
+                database_name AS "databaseName",
+                runtime_role_name AS "runtimeRoleName", status
+         FROM public.dsk_project_databases
+         WHERE project_id = $1
+         FOR UPDATE`,
+        [reference.projectId],
+      );
+      const current = existing.rows[0];
+      this.assertReferenceMatches(current, reference);
+      if (current.status === "provisioning" || current.status === "rotating") {
+        throw new ConflictException(
+          "Wait for the project database operation to finish before deleting it",
+        );
+      }
+
+      await client.query(
+        `UPDATE public.dsk_project_databases
+         SET status = 'deleting'
+         WHERE project_id = $1 AND cluster_id = $2
+           AND status IN ('active', 'failed', 'deleting')`,
+        [reference.projectId, reference.clusterId],
+      );
+      await client.query(
+        `UPDATE public.dsk_projects
+         SET status = 'deleting'
+         WHERE id = $1 AND organization_id = $2
+           AND status <> 'provisioning'`,
+        [reference.projectId, organizationId],
+      );
+    });
+  }
+
+  private async markDatabaseDeletionFailed(
+    reference: ProjectDatabaseReference,
+  ): Promise<void> {
+    await this.database.transaction(async (client) => {
+      await client.query(
+        `UPDATE public.dsk_project_databases
+         SET status = 'failed'
+         WHERE project_id = $1 AND cluster_id = $2
+           AND status = 'deleting'`,
+        [reference.projectId, reference.clusterId],
+      );
+      await client.query(
+        `UPDATE public.dsk_projects
+         SET status = 'failed'
+         WHERE id = $1 AND status = 'deleting'`,
+        [reference.projectId],
+      );
+    });
+  }
+
   private async reserveCredentialRotation(
     userId: string,
     organizationId: string,
@@ -238,16 +469,16 @@ export class ProjectDatabaseService {
       );
       const current = existing.rows[0];
       this.assertReferenceMatches(current, reference);
-      if (current.status !== "active") {
+      if (current.status !== "active" && current.status !== "failed") {
         throw new ConflictException(
-          "Only an active project database can have its credentials rotated",
+          "Only an active or recoverable project database can have its credentials rotated",
         );
       }
 
       await client.query(
         `UPDATE public.dsk_project_databases
          SET status = 'rotating'
-         WHERE project_id = $1 AND status = 'active'`,
+         WHERE project_id = $1 AND status IN ('active', 'failed')`,
         [reference.projectId],
       );
     });
@@ -292,11 +523,21 @@ export class ProjectDatabaseService {
 
   private async markProjectDatabaseActive(
     reference: ProjectDatabaseReference,
+    runtimePassword: string,
   ): Promise<void> {
+    const encryptedCredential = this.credentialVault.isConfigured
+      ? this.credentialVault.encrypt(reference.projectId, runtimePassword)
+      : null;
+
     await this.database.transaction(async (client) => {
       const databaseResult = await client.query(
         `UPDATE public.dsk_project_databases
-         SET status = 'active'
+         SET status = 'active',
+             credential_ciphertext = $5,
+             credential_nonce = $6,
+             credential_auth_tag = $7,
+             credential_key_version = $8,
+             credential_encrypted_at = CASE WHEN $5::bytea IS NULL THEN NULL ELSE now() END
          WHERE project_id = $1 AND cluster_id = $2
            AND database_name = $3 AND runtime_role_name = $4
            AND status IN ('provisioning', 'rotating')`,
@@ -305,6 +546,10 @@ export class ProjectDatabaseService {
           reference.clusterId,
           reference.databaseName,
           reference.runtimeRoleName,
+          encryptedCredential?.ciphertext ?? null,
+          encryptedCredential?.nonce ?? null,
+          encryptedCredential?.authenticationTag ?? null,
+          encryptedCredential?.version ?? null,
         ],
       );
       if (databaseResult.rowCount !== 1) {
@@ -329,11 +574,21 @@ export class ProjectDatabaseService {
 
   private async markCredentialRotationComplete(
     reference: ProjectDatabaseReference,
+    runtimePassword: string,
   ): Promise<void> {
+    const encryptedCredential = this.credentialVault.isConfigured
+      ? this.credentialVault.encrypt(reference.projectId, runtimePassword)
+      : null;
+
     await this.database.transaction(async (client) => {
       const databaseResult = await client.query(
         `UPDATE public.dsk_project_databases
-         SET status = 'active'
+         SET status = 'active',
+             credential_ciphertext = $5,
+             credential_nonce = $6,
+             credential_auth_tag = $7,
+             credential_key_version = $8,
+             credential_encrypted_at = CASE WHEN $5::bytea IS NULL THEN NULL ELSE now() END
          WHERE project_id = $1 AND cluster_id = $2
            AND database_name = $3 AND runtime_role_name = $4
            AND status = 'rotating'`,
@@ -342,6 +597,10 @@ export class ProjectDatabaseService {
           reference.clusterId,
           reference.databaseName,
           reference.runtimeRoleName,
+          encryptedCredential?.ciphertext ?? null,
+          encryptedCredential?.nonce ?? null,
+          encryptedCredential?.authenticationTag ?? null,
+          encryptedCredential?.version ?? null,
         ],
       );
       if (databaseResult.rowCount !== 1) {
@@ -366,6 +625,20 @@ export class ProjectDatabaseService {
       await client.query(
         `UPDATE public.dsk_project_databases
          SET status = 'active'
+         WHERE project_id = $1 AND cluster_id = $2
+           AND status = 'rotating'`,
+        [reference.projectId, reference.clusterId],
+      );
+    });
+  }
+
+  private async markCredentialRotationFailed(
+    reference: ProjectDatabaseReference,
+  ): Promise<void> {
+    await this.database.transaction(async (client) => {
+      await client.query(
+        `UPDATE public.dsk_project_databases
+         SET status = 'failed'
          WHERE project_id = $1 AND cluster_id = $2
            AND status = 'rotating'`,
         [reference.projectId, reference.clusterId],
@@ -447,17 +720,14 @@ export class ProjectDatabaseService {
     }
   }
 
-  private credentialsResponse(provisioned: {
-    projectId: string;
-    databaseName: string;
-    connectionString: string;
-  }): ProjectDatabaseCredentials {
+  private credentialsResponse(
+    provisioned: ProvisionedProjectDatabase,
+  ): ProjectDatabaseCredentials {
     return {
       projectId: provisioned.projectId,
       databaseName: provisioned.databaseName,
       status: "active",
-      connectionString: provisioned.connectionString,
-      notice: ONE_TIME_CREDENTIAL_NOTICE,
+      gateway: this.credentialVault.isConfigured ? "ready" : "not_configured",
     };
   }
 }

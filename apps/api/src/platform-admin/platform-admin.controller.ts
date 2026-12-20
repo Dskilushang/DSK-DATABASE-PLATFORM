@@ -8,11 +8,11 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { DskAuthenticatedRequest } from "../auth/auth.types";
-import { SupabaseAuthGuard } from "../auth/supabase-auth.guard";
+import { DskAuthGuard } from "../auth/dsk-auth.guard";
 import { PlatformAdminService } from "./platform-admin.service";
 
 @Controller("platform")
-@UseGuards(SupabaseAuthGuard)
+@UseGuards(DskAuthGuard)
 export class PlatformAdminController {
   constructor(private readonly platformAdmins: PlatformAdminService) {}
 
