@@ -37,7 +37,7 @@ corepack enable
 pnpm install --frozen-lockfile
 cp .env.example .env
 cp .env.migrations.example .env.migrations
-docker compose up -d
+docker compose up -d postgres
 pnpm db:migrate
 pnpm dev
 ```
