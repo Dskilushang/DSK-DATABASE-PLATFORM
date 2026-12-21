@@ -210,6 +210,7 @@ export class NeonProjectProvisioner {
   async destroy(reference: ProjectDatabaseReference): Promise<void> {
     this.assertPersistedReference(reference);
     const project = await this.neon.getProject(reference.neonProjectId!);
+    if (project.not_found === true) return;
     const metadata = project as { project?: { id?: unknown; name?: unknown } };
     if (
       metadata.project?.id !== reference.neonProjectId ||
