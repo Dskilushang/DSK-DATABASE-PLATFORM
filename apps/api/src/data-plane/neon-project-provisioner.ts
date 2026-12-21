@@ -116,7 +116,14 @@ export class NeonProjectProvisioner {
         pooled: true,
       }),
     };
-    await hooks.afterProvision?.(provisioned);
+    try {
+      await hooks.afterProvision?.(provisioned);
+    } catch (error) {
+      // Metadata persistence is part of provisioning. If it fails, remove the
+      // just-created provider project rather than leave an untracked resource.
+      await this.neon.deleteProject(created.projectId).catch(() => undefined);
+      throw error;
+    }
     return provisioned;
   }
 
@@ -172,7 +179,10 @@ export class NeonProjectProvisioner {
     this.assertPersistedReference(reference);
     const project = await this.neon.getProject(reference.neonProjectId!);
     const metadata = project as { project?: { name?: unknown; org_id?: unknown } };
-    if (metadata.project?.name !== `dsk-${reference.projectId}`) {
+    if (
+      metadata.project?.id !== reference.neonProjectId ||
+      metadata.project?.name !== `dsk-${reference.projectId}`
+    ) {
       throw new Error("Refusing to delete a Neon project not owned by DSK");
     }
     await this.neon.deleteProject(reference.neonProjectId!);
