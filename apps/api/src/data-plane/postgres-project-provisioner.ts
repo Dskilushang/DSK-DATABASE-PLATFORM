@@ -40,6 +40,7 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
   private readonly adminDatabaseUrl: string | undefined;
   private readonly configuredClusterId: string | undefined;
   private readonly pool: Pool | undefined;
+  private shutdownStarted = false;
 
   constructor(private readonly config: ConfigService) {
     this.adminDatabaseUrl = config.get<string>("DATA_PLANE_ADMIN_DATABASE_URL");
@@ -181,6 +182,8 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
+    if (this.shutdownStarted) return;
+    this.shutdownStarted = true;
     await this.pool?.end();
   }
 
