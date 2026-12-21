@@ -550,9 +550,9 @@ export class ProjectDatabaseGatewayService {
       const reference: ProjectDatabaseReference = {
         ...configuredReference,
         provider: row.provider,
-        neonProjectId: row.neon_project_id ?? undefined,
-        neonBranchId: row.neon_branch_id ?? undefined,
-        ownerRoleName: row.owner_role_name ?? undefined,
+        ...(row.neon_project_id ? { neonProjectId: row.neon_project_id } : {}),
+        ...(row.neon_branch_id ? { neonBranchId: row.neon_branch_id } : {}),
+        ...(row.owner_role_name ? { ownerRoleName: row.owner_role_name } : {}),
       };
       if (
         row.cluster_id !== reference.clusterId ||
