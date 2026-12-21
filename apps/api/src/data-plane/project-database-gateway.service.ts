@@ -547,16 +547,21 @@ export class ProjectDatabaseGatewayService {
       }
 
       const configuredReference = this.provisioner.getReference(projectId);
+      const storedProvider = row.provider ?? "postgres";
       const reference: ProjectDatabaseReference = {
         ...configuredReference,
-        provider: row.provider,
-        ...(row.neon_project_id ? { neonProjectId: row.neon_project_id } : {}),
-        ...(row.neon_branch_id ? { neonBranchId: row.neon_branch_id } : {}),
-        ...(row.owner_role_name ? { ownerRoleName: row.owner_role_name } : {}),
+        ...(storedProvider === "neon"
+          ? {
+              provider: "neon" as const,
+              ...(row.neon_project_id ? { neonProjectId: row.neon_project_id } : {}),
+              ...(row.neon_branch_id ? { neonBranchId: row.neon_branch_id } : {}),
+              ...(row.owner_role_name ? { ownerRoleName: row.owner_role_name } : {}),
+            }
+          : {}),
       };
       if (
         row.cluster_id !== reference.clusterId ||
-        row.provider !== (configuredReference.provider ?? "postgres") ||
+        storedProvider !== (configuredReference.provider ?? "postgres") ||
         row.database_name !== reference.databaseName ||
         row.runtime_role_name !== reference.runtimeRoleName
       ) {
