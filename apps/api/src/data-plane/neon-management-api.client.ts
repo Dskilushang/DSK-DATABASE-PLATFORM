@@ -116,7 +116,14 @@ export class NeonManagementApiClient {
       );
     }
 
-    await this.waitForOperations(projectId, operationIds as string[]);
+    try {
+      await this.waitForOperations(projectId, operationIds as string[]);
+    } catch (error) {
+      // The create response already identifies the provider resource. Attempt
+      // compensation if its asynchronous operations fail or time out.
+      await this.deleteProject(projectId).catch(() => undefined);
+      throw error;
+    }
     return { projectId, branchId, operationIds: operationIds as string[] };
   }
 
