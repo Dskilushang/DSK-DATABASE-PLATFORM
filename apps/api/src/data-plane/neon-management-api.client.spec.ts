@@ -82,6 +82,55 @@ describe("NeonManagementApiClient", () => {
   });
 
 
+  it("exposes the Neon project identity before waiting for asynchronous operations", async () => {
+    const fetchMock = jest.spyOn(global, "fetch")
+      .mockResolvedValueOnce(response({
+        project: { id: "neon-project-12345678" },
+        branch: { id: "br-main-12345678" },
+        operations: [{ id: "op-create-12345678" }],
+      }))
+      .mockResolvedValueOnce(response({
+        operations: [{ id: "op-create-12345678", status: "finished" }],
+      }));
+    const onCreated = jest.fn(async () => undefined);
+
+    await createClient().createProject(
+      "123e4567-e89b-42d3-a456-426614174000",
+      "dsk_123e4567e89b42d3a456426614174000",
+      "dsk_owner_123e4567e89b42d3a456426614174000",
+      onCreated,
+    );
+
+    expect(onCreated).toHaveBeenCalledWith({
+      projectId: "neon-project-12345678",
+      branchId: "br-main-12345678",
+      operationIds: ["op-create-12345678"],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("compensates a Neon project when early metadata persistence fails", async () => {
+    const fetchMock = jest.spyOn(global, "fetch")
+      .mockResolvedValueOnce(response({
+        project: { id: "neon-project-12345678" },
+        branch: { id: "br-main-12345678" },
+        operations: [{ id: "op-create-12345678" }],
+      }))
+      .mockResolvedValueOnce(response({}, 204));
+
+    await expect(createClient().createProject(
+      "123e4567-e89b-42d3-a456-426614174000",
+      "dsk_123e4567e89b42d3a456426614174000",
+      "dsk_owner_123e4567e89b42d3a456426614174000",
+      async () => {
+        throw new Error("metadata persistence failed");
+      },
+    )).rejects.toThrow("metadata persistence failed");
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("DELETE");
+  });
+
   it("waits for every returned Neon operation before declaring provisioning ready", async () => {
     const fetchMock = jest.spyOn(global, "fetch")
       .mockResolvedValueOnce(response({ operations: [
