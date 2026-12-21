@@ -101,7 +101,8 @@ describe("NeonProjectProvisioner", () => {
       .mockResolvedValueOnce("postgresql://owner:secret@ep.example.neon.tech/db")
       .mockResolvedValueOnce("postgresql://runtime:newsecret@ep-pooler.example.neon.tech/db");
     const result = await provisioner.rotateCredentials(persisted);
-    expect(result.runtimePassword).toContain("runtime:newsecret");
+    expect(result.runtimePassword).toContain(REFERENCE.runtimeRoleName);
+    expect(result.runtimePassword).not.toContain("owner:secret");
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining("ALTER ROLE"),
     );
