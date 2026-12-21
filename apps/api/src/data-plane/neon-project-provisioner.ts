@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { Client } from "pg";
 import { NeonManagementApiClient } from "./neon-management-api.client";
-import {
+import type {
   ProjectDatabaseReference,
   ProvisionedProjectDatabase,
 } from "./project-database.types";
@@ -177,7 +177,7 @@ export class NeonProjectProvisioner {
   async destroy(reference: ProjectDatabaseReference): Promise<void> {
     this.assertPersistedReference(reference);
     const project = await this.neon.getProject(reference.neonProjectId!);
-    const metadata = project as { project?: { name?: unknown; org_id?: unknown } };
+    const metadata = project as { project?: { id?: unknown; name?: unknown } };
     if (
       metadata.project?.id !== reference.neonProjectId ||
       metadata.project?.name !== `dsk-${reference.projectId}`
