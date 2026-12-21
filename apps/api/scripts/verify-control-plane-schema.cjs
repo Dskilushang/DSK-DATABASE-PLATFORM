@@ -75,8 +75,8 @@ async function main() {
     );
     assert.equal(
       migrationResult.rows[0].count,
-      5,
-      "Expected control-plane, authentication, and SQL gateway migrations to be applied",
+      6,
+      "Expected control-plane, authentication, SQL gateway, and database-provider migrations to be applied",
     );
     const seededPlatformMembers = await client.query(
       "SELECT count(*)::integer AS count FROM public.dsk_platform_members",
