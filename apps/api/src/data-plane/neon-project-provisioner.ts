@@ -68,22 +68,20 @@ export class NeonProjectProvisioner {
     this.assertReference(reference);
     await hooks.beforeProvision?.();
 
+    let allocatedReference = reference;
     const created = await this.neon.createProject(
       reference.projectId,
       reference.databaseName,
       reference.ownerRoleName!,
+      async (providerProject) => {
+        allocatedReference = {
+          ...reference,
+          neonProjectId: providerProject.projectId,
+          neonBranchId: providerProject.branchId,
+        };
+        await hooks.afterProviderProjectCreated?.(allocatedReference);
+      },
     );
-    const allocatedReference: ProjectDatabaseReference = {
-      ...reference,
-      neonProjectId: created.projectId,
-      neonBranchId: created.branchId,
-    };
-    try {
-      await hooks.afterProviderProjectCreated?.(allocatedReference);
-    } catch (error) {
-      await this.neon.deleteProject(created.projectId).catch(() => undefined);
-      throw error;
-    }
     let ownerUri: string;
     try {
       ownerUri = await this.neon.getConnectionUri({
