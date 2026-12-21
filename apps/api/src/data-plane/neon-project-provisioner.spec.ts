@@ -29,6 +29,7 @@ describe("NeonProjectProvisioner", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    neon.deleteProject.mockResolvedValue(undefined);
     provisioner = new NeonProjectProvisioner(
       neon as unknown as NeonManagementApiClient,
     );
