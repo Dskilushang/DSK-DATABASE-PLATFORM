@@ -60,6 +60,7 @@ export class NeonManagementApiClient {
     dskProjectId: string,
     databaseName: string,
     ownerRoleName: string,
+    onCreated?: (project: NeonCreatedProject) => Promise<void>,
   ): Promise<NeonCreatedProject> {
     this.requireConfiguration();
     if (
@@ -116,15 +117,17 @@ export class NeonManagementApiClient {
       );
     }
 
+    const created = { projectId, branchId, operationIds: operationIds as string[] };
     try {
+      await onCreated?.(created);
       await this.waitForOperations(projectId, operationIds as string[]);
     } catch (error) {
       // The create response already identifies the provider resource. Attempt
-      // compensation if its asynchronous operations fail or time out.
+      // compensation if metadata persistence or asynchronous operations fail.
       await this.deleteProject(projectId).catch(() => undefined);
       throw error;
     }
-    return { projectId, branchId, operationIds: operationIds as string[] };
+    return created;
   }
 
   async waitForOperations(
