@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  Inject,
 } from "@nestjs/common";
 import { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
@@ -14,7 +15,7 @@ import type {
   ProjectRole,
   ProjectStatus,
 } from "../organizations/organization.service";
-import { PostgresProjectProvisioner } from "./postgres-project-provisioner";
+import { PROJECT_DATABASE_PROVISIONER, ProjectDatabaseProvisioner } from "./project-database.types";
 import { ProjectDatabaseCredentialVault } from "./project-database-credential-vault";
 import {
   ProjectDatabaseProvisioningInProgressError,
@@ -53,7 +54,8 @@ export class ProjectDatabaseService {
 
   constructor(
     private readonly database: DatabaseService,
-    private readonly provisioner: PostgresProjectProvisioner,
+    @Inject(PROJECT_DATABASE_PROVISIONER)
+    private readonly provisioner: ProjectDatabaseProvisioner,
     private readonly credentialVault: ProjectDatabaseCredentialVault,
   ) {}
 
