@@ -116,6 +116,7 @@ export class NeonManagementApiClient {
       );
     }
 
+    await this.waitForOperations(projectId, operationIds as string[]);
     return { projectId, branchId, operationIds: operationIds as string[] };
   }
 

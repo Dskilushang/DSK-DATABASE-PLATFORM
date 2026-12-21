@@ -30,14 +30,16 @@ describe("NeonManagementApiClient", () => {
   });
 
   it("creates one named PostgreSQL 17 project with bounded free-tier compute defaults", async () => {
-    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(
-      response({
+    const fetchMock = jest.spyOn(global, "fetch")
+      .mockResolvedValueOnce(response({
         project: { id: "neon-project-12345678" },
         branch: { id: "br-main-12345678" },
         operations: [{ id: "op-create-12345678" }],
         connection_uris: [{ connection_uri: "postgresql://must-not-be-returned" }],
-      }),
-    );
+      }))
+      .mockResolvedValueOnce(response({
+        operations: [{ id: "op-create-12345678", status: "finished" }],
+      }));
 
     const result = await createClient().createProject(
       "123e4567-e89b-42d3-a456-426614174000",
@@ -75,6 +77,7 @@ describe("NeonManagementApiClient", () => {
         role_name: "dsk_owner_123e4567e89b42d3a456426614174000",
       },
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(result)).not.toContain("must-not-be-returned");
   });
 
