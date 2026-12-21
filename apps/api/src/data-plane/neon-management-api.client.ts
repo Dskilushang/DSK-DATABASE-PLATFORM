@@ -186,10 +186,17 @@ export class NeonManagementApiClient {
 
   async getProject(projectId: string): Promise<Record<string, unknown>> {
     this.assertProjectId(projectId);
-    return this.request<Record<string, unknown>>(
-      "GET",
-      `/projects/${encodeURIComponent(projectId)}`,
-    );
+    try {
+      return await this.request<Record<string, unknown>>(
+        "GET",
+        `/projects/${encodeURIComponent(projectId)}`,
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("HTTP 404")) {
+        return { not_found: true };
+      }
+      throw error;
+    }
   }
 
   async getConnectionUri(
