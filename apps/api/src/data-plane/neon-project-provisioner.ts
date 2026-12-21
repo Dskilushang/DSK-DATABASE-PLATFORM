@@ -115,22 +115,25 @@ export class NeonProjectProvisioner {
       await owner.end().catch(() => undefined);
     }
 
+    let pooledOwnerUri: string;
+    try {
+      pooledOwnerUri = await this.neon.getConnectionUri({
+        projectId: created.projectId,
+        branchId: created.branchId,
+        databaseName: reference.databaseName,
+        roleName: reference.ownerRoleName!,
+        pooled: true,
+      });
+    } catch (error) {
+      await this.neon.deleteProject(created.projectId).catch(() => undefined);
+      throw error;
+    }
     const provisioned: ProvisionedProjectDatabase = {
       ...reference,
       provider: "neon",
       neonProjectId: created.projectId,
       neonBranchId: created.branchId,
-      runtimePassword: runtimeUri(
-        await this.neon.getConnectionUri({
-          projectId: created.projectId,
-          branchId: created.branchId,
-          databaseName: reference.databaseName,
-          roleName: reference.ownerRoleName!,
-          pooled: true,
-        }),
-        reference.runtimeRoleName,
-        password,
-      ),
+      runtimePassword: runtimeUri(pooledOwnerUri, reference.runtimeRoleName, password),
     };
     try {
       await hooks.afterProvision?.(provisioned);
@@ -156,6 +159,13 @@ export class NeonProjectProvisioner {
       roleName: reference.ownerRoleName!,
       pooled: false,
     });
+    const pooledOwnerUri = await this.neon.getConnectionUri({
+      projectId: reference.neonProjectId!,
+      branchId: reference.neonBranchId!,
+      databaseName: reference.databaseName,
+      roleName: reference.ownerRoleName!,
+      pooled: true,
+    });
     const owner = new Client({
       connectionString: ownerUri,
       connectionTimeoutMillis: 5_000,
@@ -177,13 +187,6 @@ export class NeonProjectProvisioner {
       await owner.end().catch(() => undefined);
     }
 
-    const pooledOwnerUri = await this.neon.getConnectionUri({
-      projectId: reference.neonProjectId!,
-      branchId: reference.neonBranchId!,
-      databaseName: reference.databaseName,
-      roleName: reference.ownerRoleName!,
-      pooled: true,
-    });
     const rotated: ProvisionedProjectDatabase = {
       ...reference,
       runtimePassword: runtimeUri(
