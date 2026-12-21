@@ -189,6 +189,69 @@ describe("ProjectDatabaseService", () => {
     expect(provisionerMock.provision).toHaveBeenCalledTimes(1);
   });
 
+  it("persists Neon provider identifiers before activating the encrypted runtime URI", async () => {
+    const { provisionerMock, service, query, state } = createHarness();
+    const neonReference: ProjectDatabaseReference = {
+      ...REFERENCE,
+      clusterId: "neon",
+      provider: "neon",
+      ownerRoleName: "dsk_owner_123e4567e89b42d3a456426614174000",
+    };
+    provisionerMock.getReference.mockReturnValue(neonReference);
+    provisionerMock.provision.mockImplementation(
+      async (
+        reference: ProjectDatabaseReference,
+        hooks: {
+          beforeProvision?: () => Promise<void>;
+          afterProviderProjectCreated?: (allocated: ProjectDatabaseReference) => Promise<void>;
+          afterProvision?: (database: ProjectDatabaseReference & { runtimePassword: string }) => Promise<void>;
+        },
+      ) => {
+        await hooks.beforeProvision?.();
+        const allocated = {
+          ...reference,
+          neonProjectId: "neon-project-12345678",
+          neonBranchId: "br-main-12345678",
+        };
+        await hooks.afterProviderProjectCreated?.(allocated);
+        const provisioned = {
+          ...allocated,
+          runtimePassword: "postgresql://dsk_app:encrypted-runtime@ep-pooler.example.neon.tech/db",
+        };
+        await hooks.afterProvision?.(provisioned);
+        return provisioned;
+      },
+    );
+
+    await expect(
+      service.provisionProjectDatabase(USER_ID, ORGANIZATION_ID, PROJECT_ID),
+    ).resolves.toMatchObject({ status: "active", gateway: "ready" });
+
+    expect(state.resourceStatus).toBe("active");
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("SET neon_project_id = $2"),
+      [
+        PROJECT_ID,
+        "neon-project-12345678",
+        "br-main-12345678",
+        neonReference.ownerRoleName,
+      ],
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("credential_ciphertext = $9"),
+      expect.arrayContaining([
+        PROJECT_ID,
+        "neon",
+        neonReference.databaseName,
+        neonReference.runtimeRoleName,
+        "neon",
+        "neon-project-12345678",
+        "br-main-12345678",
+        neonReference.ownerRoleName,
+      ]),
+    );
+  });
+
   it("rejects database provisioning for a non-admin project member", async () => {
     const { provisionerMock, service } = createHarness({
       organizationRole: "member",
