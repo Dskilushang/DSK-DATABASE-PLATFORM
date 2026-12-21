@@ -168,7 +168,7 @@ export class ProjectDatabaseService {
         "Data-plane PostgreSQL provisioning is not configured",
       );
     }
-    const reference = this.provisioner.getReference(projectId);
+    const reference = await this.getStoredReference(projectId);
     await this.reserveDatabaseDeletion(
       userId,
       organizationId,
@@ -246,7 +246,7 @@ export class ProjectDatabaseService {
         "Credential rotation requires DATA_PLANE_CREDENTIALS_KEY so the new runtime credential can remain server-side",
       );
     }
-    const reference = this.provisioner.getReference(projectId);
+    const reference = await this.getStoredReference(projectId);
     await this.reserveCredentialRotation(userId, organizationId, reference);
 
     let credentialPersistenceFailed = false;
@@ -286,6 +286,48 @@ export class ProjectDatabaseService {
         { cause: error },
       );
     }
+  }
+
+  private async getStoredReference(projectId: string): Promise<ProjectDatabaseReference> {
+    const stored = await this.database.transaction(async (client) => {
+      const result = await client.query<{
+        clusterId: string;
+        databaseName: string;
+        runtimeRoleName: string;
+        provider: "postgres" | "neon";
+        neonProjectId: string | null;
+        neonBranchId: string | null;
+        ownerRoleName: string | null;
+      }>(
+        `SELECT cluster_id AS "clusterId", database_name AS "databaseName",
+                runtime_role_name AS "runtimeRoleName", provider,
+                neon_project_id AS "neonProjectId",
+                neon_branch_id AS "neonBranchId",
+                owner_role_name AS "ownerRoleName"
+         FROM public.dsk_project_databases WHERE project_id = $1`,
+        [projectId],
+      );
+      return result.rows[0];
+    });
+    if (!stored) throw new NotFoundException("Project database not found");
+    const configured = this.provisioner.getReference(projectId);
+    if (
+      configured.clusterId !== stored.clusterId ||
+      (configured.provider ?? "postgres") !== stored.provider ||
+      configured.databaseName !== stored.databaseName ||
+      configured.runtimeRoleName !== stored.runtimeRoleName
+    ) {
+      throw new ServiceUnavailableException(
+        "The configured database provider does not match the stored project resource",
+      );
+    }
+    return {
+      ...configured,
+      provider: stored.provider,
+      neonProjectId: stored.neonProjectId ?? undefined,
+      neonBranchId: stored.neonBranchId ?? undefined,
+      ownerRoleName: stored.ownerRoleName ?? undefined,
+    };
   }
 
   private async reserveProvisioning(
