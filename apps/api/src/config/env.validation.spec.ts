@@ -159,6 +159,53 @@ describe("validateEnvironment", () => {
     ).toThrow("valid DATA_PLANE_CLUSTER_ID");
   });
 
+  it("validates optional Neon Management API settings as an all-or-nothing server-side group", () => {
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        NEON_API_KEY: "napi_example_server_secret",
+        NEON_ORG_ID: "org-example-12345678",
+        NEON_REGION_ID: "aws-eu-central-1",
+      }),
+    ).toMatchObject({
+      NEON_API_KEY: "napi_example_server_secret",
+      NEON_ORG_ID: "org-example-12345678",
+      NEON_REGION_ID: "aws-eu-central-1",
+    });
+
+    expect(validateEnvironment(validEnvironment)).not.toHaveProperty("NEON_API_KEY");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        NEON_API_KEY: "napi_example_server_secret",
+      }),
+    ).toThrow("must be configured together");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        NEON_API_KEY: "napi_example_server_secret",
+        NEON_ORG_ID: "not-an-org-id",
+        NEON_REGION_ID: "aws-eu-central-1",
+      }),
+    ).toThrow("valid NEON_ORG_ID");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        NEON_API_KEY: "napi_example_server_secret",
+        NEON_ORG_ID: "org-example-12345678",
+        NEON_REGION_ID: "not-a-region",
+      }),
+    ).toThrow("valid NEON_REGION_ID");
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        NEON_API_KEY: "napi_secret with whitespace",
+        NEON_ORG_ID: "org-example-12345678",
+        NEON_REGION_ID: "aws-eu-central-1",
+      }),
+    ).toThrow("must be configured together");
+  });
+
   it("keeps Supabase Auth optional but validates its configuration as a pair", () => {
     expect(validateEnvironment(validEnvironment)).not.toHaveProperty(
       "SUPABASE_URL",
