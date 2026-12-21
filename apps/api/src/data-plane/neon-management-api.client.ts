@@ -10,6 +10,11 @@ const COMPUTE_SUSPEND_SECONDS = 300;
 interface NeonProjectCreateResponse {
   project?: { id?: unknown };
   branch?: { id?: unknown };
+  operations?: Array<{ id?: unknown }>;
+}
+
+interface NeonProjectOperationsResponse {
+  operations?: Array<{ id?: unknown; status?: unknown }>;
 }
 
 interface NeonConnectionUriResponse {
@@ -19,6 +24,12 @@ interface NeonConnectionUriResponse {
 export interface NeonCreatedProject {
   projectId: string;
   branchId: string;
+  operationIds: string[];
+}
+
+export interface NeonOperationWaitOptions {
+  timeoutMs?: number;
+  pollIntervalMs?: number;
 }
 
 export interface NeonProjectConnectionOptions {
@@ -86,16 +97,80 @@ export class NeonManagementApiClient {
 
     const projectId = response.project?.id;
     const branchId = response.branch?.id;
+    const operationIds = response.operations?.map((operation) => operation.id);
     if (
       typeof projectId !== "string" ||
       !/^[a-z0-9-]{8,64}$/.test(projectId) ||
       typeof branchId !== "string" ||
-      !/^[a-z0-9-]{8,64}$/.test(branchId)
+      !/^[a-z0-9-]{8,64}$/.test(branchId) ||
+      !operationIds ||
+      operationIds.length === 0 ||
+      operationIds.some(
+        (operationId) =>
+          typeof operationId !== "string" ||
+          !/^[a-z0-9-]{8,64}$/.test(operationId),
+      )
     ) {
-      throw new Error("Neon did not return valid project and branch identifiers");
+      throw new Error(
+        "Neon did not return valid project, branch and operation identifiers",
+      );
     }
 
-    return { projectId, branchId };
+    return { projectId, branchId, operationIds: operationIds as string[] };
+  }
+
+  async waitForOperations(
+    projectId: string,
+    operationIds: string[],
+    options: NeonOperationWaitOptions = {},
+  ): Promise<void> {
+    this.assertProjectId(projectId);
+    if (
+      operationIds.length === 0 ||
+      operationIds.some((id) => !/^[a-z0-9-]{8,64}$/.test(id))
+    ) {
+      throw new Error("Neon operation identifiers are invalid");
+    }
+
+    const timeoutMs = options.timeoutMs ?? 120_000;
+    const pollIntervalMs = options.pollIntervalMs ?? 500;
+    if (
+      !Number.isSafeInteger(timeoutMs) ||
+      timeoutMs < 1 ||
+      !Number.isSafeInteger(pollIntervalMs) ||
+      pollIntervalMs < 0
+    ) {
+      throw new Error("Neon operation wait options are invalid");
+    }
+
+    const pending = new Set(operationIds);
+    const deadline = Date.now() + timeoutMs;
+    while (pending.size > 0) {
+      const response = await this.request<NeonProjectOperationsResponse>(
+        "GET",
+        `/projects/${encodeURIComponent(projectId)}/operations?limit=100`,
+      );
+      for (const operation of response.operations ?? []) {
+        if (typeof operation.id !== "string" || !pending.has(operation.id)) {
+          continue;
+        }
+        if (operation.status === "finished") {
+          pending.delete(operation.id);
+        } else if (
+          operation.status === "failed" ||
+          operation.status === "error" ||
+          operation.status === "cancelled"
+        ) {
+          throw new Error("A Neon project provisioning operation failed");
+        }
+      }
+
+      if (pending.size === 0) return;
+      if (Date.now() >= deadline) {
+        throw new Error("Timed out waiting for Neon project operations");
+      }
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
   }
 
   async getProject(projectId: string): Promise<Record<string, unknown>> {

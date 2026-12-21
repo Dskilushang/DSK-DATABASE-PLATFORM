@@ -34,6 +34,7 @@ describe("NeonManagementApiClient", () => {
       response({
         project: { id: "neon-project-12345678" },
         branch: { id: "br-main-12345678" },
+        operations: [{ id: "op-create-12345678" }],
         connection_uris: [{ connection_uri: "postgresql://must-not-be-returned" }],
       }),
     );
@@ -47,6 +48,7 @@ describe("NeonManagementApiClient", () => {
     expect(result).toEqual({
       projectId: "neon-project-12345678",
       branchId: "br-main-12345678",
+      operationIds: ["op-create-12345678"],
     });
     const createCall = fetchMock.mock.calls[0];
     if (!createCall) throw new Error("Expected a Neon create-project request");
@@ -74,6 +76,44 @@ describe("NeonManagementApiClient", () => {
       },
     });
     expect(JSON.stringify(result)).not.toContain("must-not-be-returned");
+  });
+
+
+  it("waits for every returned Neon operation before declaring provisioning ready", async () => {
+    const fetchMock = jest.spyOn(global, "fetch")
+      .mockResolvedValueOnce(response({ operations: [
+        { id: "op-create-12345678", status: "running" },
+        { id: "op-compute-12345678", status: "finished" },
+      ] }))
+      .mockResolvedValueOnce(response({ operations: [
+        { id: "op-create-12345678", status: "finished" },
+        { id: "op-compute-12345678", status: "finished" },
+      ] }));
+
+    await expect(createClient().waitForOperations(
+      "neon-project-12345678",
+      ["op-create-12345678", "op-compute-12345678"],
+      { timeoutMs: 1_000, pollIntervalMs: 0 },
+    )).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails closed when a Neon provisioning operation fails", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue(response({
+      operations: [{ id: "op-create-12345678", status: "failed" }],
+    }));
+    await expect(createClient().waitForOperations(
+      "neon-project-12345678",
+      ["op-create-12345678"],
+      { timeoutMs: 1_000, pollIntervalMs: 0 },
+    )).rejects.toThrow("A Neon project provisioning operation failed");
+  });
+
+  it("rejects an empty operation list instead of treating an untracked project as ready", async () => {
+    const fetchMock = jest.spyOn(global, "fetch");
+    await expect(createClient().waitForOperations("neon-project-12345678", []))
+      .rejects.toThrow("Neon operation identifiers are invalid");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("requests a connection URI for the exact branch, database, role and pooling mode", async () => {
