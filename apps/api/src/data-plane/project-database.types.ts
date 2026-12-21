@@ -22,3 +22,23 @@ export class ProjectDatabaseProvisioningInProgressError extends Error {
     this.name = "ProjectDatabaseProvisioningInProgressError";
   }
 }
+
+export interface ProjectDatabaseProvisioner {
+  readonly isConfigured: boolean;
+  getReference(projectId: string): ProjectDatabaseReference;
+  provision(
+    reference: ProjectDatabaseReference,
+    hooks?: {
+      beforeProvision?: () => Promise<void>;
+      afterProvision?: (database: ProvisionedProjectDatabase) => Promise<void>;
+    },
+  ): Promise<ProvisionedProjectDatabase>;
+  rotateCredentials(
+    reference: ProjectDatabaseReference,
+    afterRotation?: (database: ProvisionedProjectDatabase) => Promise<void>,
+  ): Promise<ProvisionedProjectDatabase>;
+  destroy(reference: ProjectDatabaseReference): Promise<void>;
+  createRuntimeConnectionString(reference: ProjectDatabaseReference, credential: string): string;
+}
+
+export const PROJECT_DATABASE_PROVISIONER = Symbol("PROJECT_DATABASE_PROVISIONER");
