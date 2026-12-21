@@ -15,6 +15,13 @@ function quoteLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+function runtimeUri(ownerUri: string, roleName: string, password: string): string {
+  const uri = new URL(ownerUri);
+  uri.username = roleName;
+  uri.password = password;
+  return uri.toString();
+}
+
 const PROJECT_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -65,13 +72,19 @@ export class NeonProjectProvisioner {
       reference.databaseName,
       reference.ownerRoleName!,
     );
-    const ownerUri = await this.neon.getConnectionUri({
-      projectId: created.projectId,
-      branchId: created.branchId,
-      databaseName: reference.databaseName,
-      roleName: reference.ownerRoleName!,
-      pooled: false,
-    });
+    let ownerUri: string;
+    try {
+      ownerUri = await this.neon.getConnectionUri({
+        projectId: created.projectId,
+        branchId: created.branchId,
+        databaseName: reference.databaseName,
+        roleName: reference.ownerRoleName!,
+        pooled: false,
+      });
+    } catch (error) {
+      await this.neon.deleteProject(created.projectId).catch(() => undefined);
+      throw error;
+    }
     const password = randomBytes(32).toString("base64url");
     const owner = new Client({
       connectionString: ownerUri,
@@ -107,13 +120,17 @@ export class NeonProjectProvisioner {
       provider: "neon",
       neonProjectId: created.projectId,
       neonBranchId: created.branchId,
-      runtimePassword: await this.neon.getConnectionUri({
-        projectId: created.projectId,
-        branchId: created.branchId,
-        databaseName: reference.databaseName,
-        roleName: reference.runtimeRoleName,
-        pooled: true,
-      }),
+      runtimePassword: runtimeUri(
+        await this.neon.getConnectionUri({
+          projectId: created.projectId,
+          branchId: created.branchId,
+          databaseName: reference.databaseName,
+          roleName: reference.ownerRoleName!,
+          pooled: true,
+        }),
+        reference.runtimeRoleName,
+        password,
+      ),
     };
     try {
       await hooks.afterProvision?.(provisioned);
@@ -160,15 +177,20 @@ export class NeonProjectProvisioner {
       await owner.end().catch(() => undefined);
     }
 
+    const pooledOwnerUri = await this.neon.getConnectionUri({
+      projectId: reference.neonProjectId!,
+      branchId: reference.neonBranchId!,
+      databaseName: reference.databaseName,
+      roleName: reference.ownerRoleName!,
+      pooled: true,
+    });
     const rotated: ProvisionedProjectDatabase = {
       ...reference,
-      runtimePassword: await this.neon.getConnectionUri({
-        projectId: reference.neonProjectId!,
-        branchId: reference.neonBranchId!,
-        databaseName: reference.databaseName,
-        roleName: reference.runtimeRoleName,
-        pooled: true,
-      }),
+      runtimePassword: runtimeUri(
+        pooledOwnerUri,
+        reference.runtimeRoleName,
+        password,
+      ),
     };
     await afterRotation?.(rotated);
     return rotated;
