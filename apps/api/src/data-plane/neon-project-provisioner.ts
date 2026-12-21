@@ -83,6 +83,9 @@ export class NeonProjectProvisioner {
         [password],
       );
       await owner.query(
+        `COMMENT ON ROLE ${quoteIdentifier(reference.runtimeRoleName)} IS 'dsk-managed-project:${reference.projectId}'`,
+      );
+      await owner.query(
         `GRANT CONNECT, TEMPORARY ON DATABASE ${quoteIdentifier(reference.databaseName)} TO ${quoteIdentifier(reference.runtimeRoleName)}`,
       );
       await owner.query("REVOKE ALL ON SCHEMA public FROM PUBLIC");
