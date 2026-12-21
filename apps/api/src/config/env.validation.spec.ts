@@ -174,6 +174,15 @@ describe("validateEnvironment", () => {
     });
 
     expect(validateEnvironment(validEnvironment)).not.toHaveProperty("NEON_API_KEY");
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        NEON_API_KEY: "napi_example_server_secret",
+        NEON_ORG_ID: "org-example-12345678",
+        NEON_REGION_ID: "aws-eu-central-1",
+        DATA_PLANE_CREDENTIALS_KEY: "c".repeat(64),
+      }),
+    ).toHaveProperty("DATA_PLANE_CREDENTIALS_KEY", "c".repeat(64));
     expect(() =>
       validateEnvironment({
         ...validEnvironment,
