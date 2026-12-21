@@ -136,7 +136,7 @@ export class ProjectDatabaseService {
         beforeProvision: () =>
           this.assertProvisioningReservation(userId, organizationId, reference),
         afterProvision: (database) =>
-          this.markProjectDatabaseActive(reference, database.runtimePassword),
+          this.markProjectDatabaseActive(database, database.runtimePassword),
       });
       return this.credentialsResponse(provisioned);
     } catch (error) {
@@ -343,20 +343,23 @@ export class ProjectDatabaseService {
       if (current) {
         await client.query(
           `UPDATE public.dsk_project_databases
-           SET status = 'provisioning'
+           SET status = 'provisioning', provider = $2,
+               cluster_id = $3, database_name = $4, runtime_role_name = $5
            WHERE project_id = $1`,
-          [reference.projectId],
+          [reference.projectId, reference.provider ?? "postgres", reference.clusterId,
+            reference.databaseName, reference.runtimeRoleName],
         );
       } else {
         await client.query(
           `INSERT INTO public.dsk_project_databases (
-             project_id, cluster_id, database_name, runtime_role_name, status
-           ) VALUES ($1, $2, $3, $4, 'provisioning')`,
+             project_id, cluster_id, database_name, runtime_role_name, provider, status
+           ) VALUES ($1, $2, $3, $4, $5, 'provisioning')`,
           [
             reference.projectId,
             reference.clusterId,
             reference.databaseName,
             reference.runtimeRoleName,
+            reference.provider ?? "postgres",
           ],
         );
       }
@@ -535,11 +538,15 @@ export class ProjectDatabaseService {
       const databaseResult = await client.query(
         `UPDATE public.dsk_project_databases
          SET status = 'active',
-             credential_ciphertext = $5,
-             credential_nonce = $6,
-             credential_auth_tag = $7,
-             credential_key_version = $8,
-             credential_encrypted_at = CASE WHEN $5::bytea IS NULL THEN NULL ELSE now() END
+             provider = $5,
+             neon_project_id = $6,
+             neon_branch_id = $7,
+             owner_role_name = $8,
+             credential_ciphertext = $9,
+             credential_nonce = $10,
+             credential_auth_tag = $11,
+             credential_key_version = $12,
+             credential_encrypted_at = CASE WHEN $9::bytea IS NULL THEN NULL ELSE now() END
          WHERE project_id = $1 AND cluster_id = $2
            AND database_name = $3 AND runtime_role_name = $4
            AND status IN ('provisioning', 'rotating')`,
@@ -548,6 +555,10 @@ export class ProjectDatabaseService {
           reference.clusterId,
           reference.databaseName,
           reference.runtimeRoleName,
+          reference.provider ?? "postgres",
+          reference.neonProjectId ?? null,
+          reference.neonBranchId ?? null,
+          reference.ownerRoleName ?? null,
           encryptedCredential?.ciphertext ?? null,
           encryptedCredential?.nonce ?? null,
           encryptedCredential?.authenticationTag ?? null,
