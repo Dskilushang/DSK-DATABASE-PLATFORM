@@ -17,7 +17,8 @@ import { Client } from "pg";
 import type { QueryResult } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { OrganizationRole, ProjectRole } from "../organizations/organization.service";
-import { PROJECT_DATABASE_PROVISIONER, ProjectDatabaseProvisioner } from "./project-database.types";
+import { PROJECT_DATABASE_PROVISIONER } from "./project-database.types";
+import type { ProjectDatabaseProvisioner } from "./project-database.types";
 import { ProjectDatabaseCredentialVault } from "./project-database-credential-vault";
 import { ProjectDatabaseReference } from "./project-database.types";
 
