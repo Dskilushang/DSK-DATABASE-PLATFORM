@@ -38,6 +38,10 @@ interface ProjectGatewayRow {
   cluster_id: string | null;
   database_name: string | null;
   runtime_role_name: string | null;
+  provider: "postgres" | "neon";
+  neon_project_id: string | null;
+  neon_branch_id: string | null;
+  owner_role_name: string | null;
   credential_ciphertext: Buffer | null;
   credential_nonce: Buffer | null;
   credential_auth_tag: Buffer | null;
@@ -489,6 +493,10 @@ export class ProjectDatabaseGatewayService {
                 d.cluster_id,
                 d.database_name,
                 d.runtime_role_name,
+                d.provider,
+                d.neon_project_id,
+                d.neon_branch_id,
+                d.owner_role_name,
                 d.credential_ciphertext,
                 d.credential_nonce,
                 d.credential_auth_tag,
@@ -537,9 +545,17 @@ export class ProjectDatabaseGatewayService {
         );
       }
 
-      const reference = this.provisioner.getReference(projectId);
+      const configuredReference = this.provisioner.getReference(projectId);
+      const reference: ProjectDatabaseReference = {
+        ...configuredReference,
+        provider: row.provider,
+        neonProjectId: row.neon_project_id ?? undefined,
+        neonBranchId: row.neon_branch_id ?? undefined,
+        ownerRoleName: row.owner_role_name ?? undefined,
+      };
       if (
         row.cluster_id !== reference.clusterId ||
+        row.provider !== (configuredReference.provider ?? "postgres") ||
         row.database_name !== reference.databaseName ||
         row.runtime_role_name !== reference.runtimeRoleName
       ) {
