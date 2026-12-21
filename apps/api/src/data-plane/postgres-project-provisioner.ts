@@ -86,6 +86,7 @@ export class PostgresProjectProvisioner implements OnApplicationShutdown {
     reference: ProjectDatabaseReference,
     hooks: {
       beforeProvision?: () => Promise<void>;
+      afterProviderProjectCreated?: (reference: ProjectDatabaseReference) => Promise<void>;
       afterProvision?: (database: ProvisionedProjectDatabase) => Promise<void>;
     } = {},
   ): Promise<ProvisionedProjectDatabase> {
