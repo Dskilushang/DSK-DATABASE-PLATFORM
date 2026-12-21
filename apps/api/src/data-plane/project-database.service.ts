@@ -326,10 +326,14 @@ export class ProjectDatabaseService {
     }
     return {
       ...configured,
-      provider: stored.provider,
-      ...(stored.neonProjectId ? { neonProjectId: stored.neonProjectId } : {}),
-      ...(stored.neonBranchId ? { neonBranchId: stored.neonBranchId } : {}),
-      ...(stored.ownerRoleName ? { ownerRoleName: stored.ownerRoleName } : {}),
+      ...(stored.provider === "neon"
+        ? {
+            provider: "neon" as const,
+            ...(stored.neonProjectId ? { neonProjectId: stored.neonProjectId } : {}),
+            ...(stored.neonBranchId ? { neonBranchId: stored.neonBranchId } : {}),
+            ...(stored.ownerRoleName ? { ownerRoleName: stored.ownerRoleName } : {}),
+          }
+        : {}),
     };
   }
 
