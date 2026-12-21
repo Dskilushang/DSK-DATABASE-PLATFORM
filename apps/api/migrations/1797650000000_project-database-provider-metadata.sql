@@ -12,7 +12,7 @@ ALTER TABLE public.dsk_project_databases
   ADD CONSTRAINT dsk_project_databases_neon_project_id_check
     CHECK (
       (provider = 'neon' AND (
-        (status = 'provisioning' AND neon_project_id IS NULL
+        (status IN ('provisioning', 'failed') AND neon_project_id IS NULL
           AND neon_branch_id IS NULL AND owner_role_name IS NULL)
         OR
         (neon_project_id IS NOT NULL
