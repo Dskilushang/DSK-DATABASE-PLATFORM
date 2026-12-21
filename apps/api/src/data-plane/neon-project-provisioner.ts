@@ -82,6 +82,16 @@ export class NeonProjectProvisioner {
         await hooks.afterProviderProjectCreated?.(allocatedReference);
       },
     );
+    // Keep the adapter deterministic when a test double or alternate client
+    // does not invoke the early-allocation callback.
+    if (!allocatedReference.neonProjectId) {
+      allocatedReference = {
+        ...reference,
+        neonProjectId: created.projectId,
+        neonBranchId: created.branchId,
+      };
+      await hooks.afterProviderProjectCreated?.(allocatedReference);
+    }
     let ownerUri: string;
     try {
       ownerUri = await this.neon.getConnectionUri({
