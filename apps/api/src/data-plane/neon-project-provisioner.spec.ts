@@ -32,12 +32,12 @@ describe("NeonProjectProvisioner", () => {
     provisioner = new NeonProjectProvisioner(
       neon as unknown as NeonManagementApiClient,
     );
-    connect = jest.spyOn(Client.prototype, "connect").mockResolvedValue(undefined);
+    connect = jest.spyOn(Client.prototype, "connect").mockImplementation(async () => undefined as never);
     query = jest.spyOn(Client.prototype, "query").mockResolvedValue({
       rows: [{ comment: `dsk-managed-project:${PROJECT_ID}` }],
       rowCount: 1,
     } as never);
-    end = jest.spyOn(Client.prototype, "end").mockResolvedValue(undefined);
+    end = jest.spyOn(Client.prototype, "end").mockImplementation(async () => undefined as never);
   });
 
   afterEach(() => {
