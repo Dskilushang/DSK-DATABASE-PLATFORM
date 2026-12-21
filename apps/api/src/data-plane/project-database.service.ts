@@ -325,9 +325,9 @@ export class ProjectDatabaseService {
     return {
       ...configured,
       provider: stored.provider,
-      neonProjectId: stored.neonProjectId ?? undefined,
-      neonBranchId: stored.neonBranchId ?? undefined,
-      ownerRoleName: stored.ownerRoleName ?? undefined,
+      ...(stored.neonProjectId ? { neonProjectId: stored.neonProjectId } : {}),
+      ...(stored.neonBranchId ? { neonBranchId: stored.neonBranchId } : {}),
+      ...(stored.ownerRoleName ? { ownerRoleName: stored.ownerRoleName } : {}),
     };
   }
 
