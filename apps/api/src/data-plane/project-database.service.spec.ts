@@ -26,6 +26,10 @@ interface MutableDatabaseState {
   projectRole: string | null;
   resourceStatus: string | null;
   credentialStored: boolean;
+  provider: "postgres" | "neon";
+  neonProjectId: string | null;
+  neonBranchId: string | null;
+  ownerRoleName: string | null;
 }
 
 function createHarness(initial: Partial<MutableDatabaseState> = {}) {
@@ -35,6 +39,10 @@ function createHarness(initial: Partial<MutableDatabaseState> = {}) {
     projectRole: null,
     resourceStatus: null,
     credentialStored: false,
+    provider: "postgres",
+    neonProjectId: null,
+    neonBranchId: null,
+    ownerRoleName: null,
     ...initial,
   };
 
@@ -53,6 +61,21 @@ function createHarness(initial: Partial<MutableDatabaseState> = {}) {
           },
         ],
         rowCount: 1,
+      };
+    }
+
+    if (statement.includes('SELECT cluster_id AS "clusterId"') && statement.includes("FROM public.dsk_project_databases")) {
+      return {
+        rows: state.resourceStatus === null ? [] : [{
+          clusterId: state.provider === "neon" ? "neon" : REFERENCE.clusterId,
+          databaseName: REFERENCE.databaseName,
+          runtimeRoleName: REFERENCE.runtimeRoleName,
+          provider: state.provider,
+          neonProjectId: state.neonProjectId,
+          neonBranchId: state.neonBranchId,
+          ownerRoleName: state.ownerRoleName,
+        }],
+        rowCount: state.resourceStatus === null ? 0 : 1,
       };
     }
 
@@ -98,6 +121,12 @@ function createHarness(initial: Partial<MutableDatabaseState> = {}) {
     if (statement.startsWith("UPDATE public.dsk_project_databases")) {
       const status = statement.match(/SET status = '([^']+)'/)?.[1];
       if (status) state.resourceStatus = status;
+      if (statement.includes("SET neon_project_id = $2")) {
+        state.provider = "neon";
+        state.neonProjectId = "neon-project-12345678";
+        state.neonBranchId = "br-main-123456";
+        state.ownerRoleName = "dsk_owner_123e4567e89b42d3a456426614174000";
+      }
       return { rows: [], rowCount: 1 };
     }
 
