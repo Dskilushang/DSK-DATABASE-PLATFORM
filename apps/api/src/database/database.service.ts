@@ -10,6 +10,7 @@ import { DATABASE_POOL } from "./database.constants";
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
   private readonly logger = new Logger(DatabaseService.name);
+  private shutdownStarted = false;
 
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {
     this.pool.on("error", (error: Error) => {
@@ -47,6 +48,8 @@ export class DatabaseService implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
+    if (this.shutdownStarted) return;
+    this.shutdownStarted = true;
     await this.pool.end();
   }
 }
