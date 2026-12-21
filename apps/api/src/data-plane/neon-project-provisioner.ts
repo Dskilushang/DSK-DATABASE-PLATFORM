@@ -12,6 +12,10 @@ function quoteIdentifier(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
 }
 
+function quoteLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 const PROJECT_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -79,8 +83,7 @@ export class NeonProjectProvisioner {
     try {
       await owner.connect();
       await owner.query(
-        `CREATE ROLE ${quoteIdentifier(reference.runtimeRoleName)} WITH LOGIN PASSWORD $1 NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20`,
-        [password],
+        `CREATE ROLE ${quoteIdentifier(reference.runtimeRoleName)} WITH LOGIN PASSWORD ${quoteLiteral(password)} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 20`,
       );
       await owner.query(
         `COMMENT ON ROLE ${quoteIdentifier(reference.runtimeRoleName)} IS 'dsk-managed-project:${reference.projectId}'`,
@@ -145,8 +148,7 @@ export class NeonProjectProvisioner {
         throw new Error("Refusing to rotate an unmanaged Neon runtime role");
       }
       await owner.query(
-        `ALTER ROLE ${quoteIdentifier(reference.runtimeRoleName)} WITH PASSWORD $1`,
-        [password],
+        `ALTER ROLE ${quoteIdentifier(reference.runtimeRoleName)} WITH PASSWORD ${quoteLiteral(password)}`,
       );
     } finally {
       await owner.end().catch(() => undefined);
