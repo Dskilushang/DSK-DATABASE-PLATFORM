@@ -8,6 +8,7 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  Inject,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { performance } from "node:perf_hooks";
@@ -16,7 +17,7 @@ import { Client } from "pg";
 import type { QueryResult } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { OrganizationRole, ProjectRole } from "../organizations/organization.service";
-import { PostgresProjectProvisioner } from "./postgres-project-provisioner";
+import { PROJECT_DATABASE_PROVISIONER, ProjectDatabaseProvisioner } from "./project-database.types";
 import { ProjectDatabaseCredentialVault } from "./project-database-credential-vault";
 import { ProjectDatabaseReference } from "./project-database.types";
 
@@ -370,7 +371,8 @@ export class ProjectDatabaseGatewayService {
 
   constructor(
     private readonly database: DatabaseService,
-    private readonly provisioner: PostgresProjectProvisioner,
+    @Inject(PROJECT_DATABASE_PROVISIONER)
+    private readonly provisioner: ProjectDatabaseProvisioner,
     private readonly credentialVault: ProjectDatabaseCredentialVault,
     config: ConfigService,
   ) {
