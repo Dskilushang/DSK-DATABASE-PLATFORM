@@ -94,6 +94,10 @@ jobs:
           DATA_PLANE_CLUSTER_ID: ci-sdk-e2e
           DATA_PLANE_CREDENTIALS_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           DATA_PLANE_TEST_ALLOW_DESTRUCTIVE: "1"
+      - name: Roll back database provider metadata migration
+        run: pnpm db:migrate:down
+        env:
+          MIGRATION_DATABASE_URL: postgresql://dsk_test:dsk_test_only@127.0.0.1:5432/dsk_platform_test
       - name: Roll back SQL gateway credential and usage migration
         run: pnpm db:migrate:down
         env:
