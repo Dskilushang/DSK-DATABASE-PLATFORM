@@ -103,7 +103,7 @@ function createHarness(initial: Partial<MutableDatabaseState> = {}) {
             : [
                 {
                   projectId: PROJECT_ID,
-                  clusterId: REFERENCE.clusterId,
+                  clusterId: state.provider === "neon" ? "neon" : REFERENCE.clusterId,
                   databaseName: REFERENCE.databaseName,
                   runtimeRoleName: REFERENCE.runtimeRoleName,
                   status: state.resourceStatus,
@@ -227,6 +227,7 @@ describe("ProjectDatabaseService", () => {
       ownerRoleName: "dsk_owner_123e4567e89b42d3a456426614174000",
     };
     provisionerMock.getReference.mockReturnValue(neonReference);
+    state.provider = "neon";
     provisionerMock.provision.mockImplementation(
       async (
         reference: ProjectDatabaseReference,
