@@ -3,7 +3,6 @@ import { Injectable } from "@nestjs/common";
 import { Client } from "pg";
 import { NeonManagementApiClient } from "./neon-management-api.client";
 import {
-  ProjectDatabaseProvisioningInProgressError,
   ProjectDatabaseReference,
   ProvisionedProjectDatabase,
 } from "./project-database.types";
