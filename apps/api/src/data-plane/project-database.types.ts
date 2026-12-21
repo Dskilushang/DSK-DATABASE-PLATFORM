@@ -6,6 +6,10 @@ export interface ProjectDatabaseReference {
   clusterId: string;
   databaseName: string;
   runtimeRoleName: string;
+  provider?: "postgres" | "neon";
+  neonProjectId?: string;
+  neonBranchId?: string;
+  ownerRoleName?: string;
 }
 
 export interface ProvisionedProjectDatabase extends ProjectDatabaseReference {
