@@ -98,6 +98,18 @@ describe("NeonManagementApiClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("accepts skipped operations as successful terminal states", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(response({
+      operations: [{ id: "op-create-12345678", status: "skipped" }],
+    }));
+    await expect(createClient().waitForOperations(
+      "neon-project-12345678",
+      ["op-create-12345678"],
+      { timeoutMs: 1_000, pollIntervalMs: 0 },
+    )).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("fails closed when a Neon provisioning operation fails", async () => {
     jest.spyOn(global, "fetch").mockResolvedValue(response({
       operations: [{ id: "op-create-12345678", status: "failed" }],

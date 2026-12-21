@@ -154,7 +154,7 @@ export class NeonManagementApiClient {
         if (typeof operation.id !== "string" || !pending.has(operation.id)) {
           continue;
         }
-        if (operation.status === "finished") {
+        if (operation.status === "finished" || operation.status === "skipped") {
           pending.delete(operation.id);
         } else if (
           operation.status === "failed" ||
