@@ -180,7 +180,7 @@ export function validateEnvironment(environment: Environment): Environment {
     if (
       typeof credentialsKeyValue !== "string" ||
       !/^[a-fA-F0-9]{64}$/.test(credentialsKeyValue) ||
-      !dataPlaneAdminDatabaseUrl
+      (!dataPlaneAdminDatabaseUrl && typeof environment.NEON_API_KEY !== "string")
     ) {
       throw new Error(
         "DATA_PLANE_CREDENTIALS_KEY must be a 64-character hex key and requires project-database provisioning configuration",
@@ -189,7 +189,7 @@ export function validateEnvironment(environment: Environment): Environment {
     dataPlaneCredentialsKey = credentialsKeyValue.toLowerCase();
   } else if (
     environment.NODE_ENV === "production" &&
-    dataPlaneAdminDatabaseUrl
+    (dataPlaneAdminDatabaseUrl || environment.NEON_API_KEY)
   ) {
     throw new Error(
       "DATA_PLANE_CREDENTIALS_KEY is required in production when project database provisioning is enabled",
