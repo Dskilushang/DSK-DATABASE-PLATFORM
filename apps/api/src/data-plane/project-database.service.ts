@@ -136,6 +136,8 @@ export class ProjectDatabaseService {
       const provisioned = await this.provisioner.provision(reference, {
         beforeProvision: () =>
           this.assertProvisioningReservation(userId, organizationId, reference),
+        afterProviderProjectCreated: (providerReference) =>
+          this.markProviderProjectAllocated(providerReference),
         afterProvision: (database) =>
           this.markProjectDatabaseActive(database, database.runtimePassword),
       });
@@ -565,6 +567,38 @@ export class ProjectDatabaseService {
         throw new ConflictException(
           "The project database is no longer waiting for provisioning",
         );
+      }
+    });
+  }
+
+  private async markProviderProjectAllocated(
+    reference: ProjectDatabaseReference,
+  ): Promise<void> {
+    if (
+      reference.provider !== "neon" ||
+      !reference.neonProjectId ||
+      !reference.neonBranchId ||
+      !reference.ownerRoleName
+    ) {
+      throw new Error("Neon allocation metadata is incomplete");
+    }
+    await this.database.transaction(async (client) => {
+      const result = await client.query(
+        `UPDATE public.dsk_project_databases
+         SET neon_project_id = $2,
+             neon_branch_id = $3,
+             owner_role_name = $4
+         WHERE project_id = $1 AND provider = 'neon'
+           AND status = 'provisioning' AND neon_project_id IS NULL`,
+        [
+          reference.projectId,
+          reference.neonProjectId,
+          reference.neonBranchId,
+          reference.ownerRoleName,
+        ],
+      );
+      if (result.rowCount !== 1) {
+        throw new Error("Neon project allocation metadata could not be persisted");
       }
     });
   }
