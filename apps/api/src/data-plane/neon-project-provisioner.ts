@@ -61,6 +61,7 @@ export class NeonProjectProvisioner {
     reference: ProjectDatabaseReference,
     hooks: {
       beforeProvision?: () => Promise<void>;
+      afterProviderProjectCreated?: (reference: ProjectDatabaseReference) => Promise<void>;
       afterProvision?: (database: ProvisionedProjectDatabase) => Promise<void>;
     } = {},
   ): Promise<ProvisionedProjectDatabase> {
@@ -129,10 +130,8 @@ export class NeonProjectProvisioner {
       throw error;
     }
     const provisioned: ProvisionedProjectDatabase = {
-      ...reference,
+      ...allocatedReference,
       provider: "neon",
-      neonProjectId: created.projectId,
-      neonBranchId: created.branchId,
       runtimePassword: runtimeUri(pooledOwnerUri, reference.runtimeRoleName, password),
     };
     try {
@@ -152,6 +151,18 @@ export class NeonProjectProvisioner {
   ): Promise<ProvisionedProjectDatabase> {
     this.assertPersistedReference(reference);
     const password = randomBytes(32).toString("base64url");
+    const allocatedReference: ProjectDatabaseReference = {
+      ...reference,
+      neonProjectId: created.projectId,
+      neonBranchId: created.branchId,
+    };
+    try {
+      await hooks.afterProviderProjectCreated?.(allocatedReference);
+    } catch (error) {
+      await this.neon.deleteProject(created.projectId).catch(() => undefined);
+      throw error;
+    }
+
     const ownerUri = await this.neon.getConnectionUri({
       projectId: reference.neonProjectId!,
       branchId: reference.neonBranchId!,
