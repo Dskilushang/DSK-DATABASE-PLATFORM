@@ -4,14 +4,14 @@ DSK owns the primary account, password, session and authorization records in Pos
 
 ## Configuration
 
-The API always requires `DATABASE_URL`. Native registration, email verification and account recovery deliver one-time tokens by email, so configure both SMTP values:
+The API always requires `DATABASE_URL`. Native registration, email verification and account recovery deliver one-time tokens through Sendliberty's transactional email API. Connect the sender Gmail account and create an API key in the Sendliberty dashboard, then configure these server-side values:
 
 ```dotenv
-AUTH_SMTP_URL=smtps://mailer:password@smtp.example.test:465
-AUTH_EMAIL_FROM=no-reply@example.test
+SL_API_KEY=sl_replace_with_server_side_secret
+SL_FROM=DSK Platform <sender@gmail.com>
 ```
 
-Use `smtps://` for implicit TLS or `smtp://` for SMTP with required STARTTLS. Both settings are optional in local development, but native registration/resend/recovery returns HTTP 503 when delivery is not configured. Both are required when `NODE_ENV=production`. Do not commit SMTP credentials. Health checks and existing native login do not depend on SMTP.
+The API sends `POST https://sendliberty.com/api/send` with a Bearer API key and both HTML and plain-text message bodies. No SMTP host, SMTP password or DNS setup is required. Both settings are optional in local development, but native registration/resend/recovery returns HTTP 503 when delivery is not configured. Both are required when `NODE_ENV=production`. Never commit or expose `SL_API_KEY` in browser code. Health checks and existing native login do not depend on email delivery.
 
 To keep Supabase Auth as an optional sign-in adapter, set both of these values server-side:
 
