@@ -28,7 +28,7 @@ The API always requires `DATABASE_URL` for the DSK control-plane PostgreSQL data
 - `NEON_REGION_ID`
 - `DATA_PLANE_CREDENTIALS_KEY` (secret, 32 random bytes encoded as 64 hexadecimal characters)
 
-The Neon adapter provisions isolated customer databases; it does **not** replace the mandatory control-plane `DATABASE_URL`. The control-plane database must be separately provisioned and its connection URL configured on the API runtime. Production also requires `AUTH_SMTP_URL` and `AUTH_EMAIL_FROM` for native email verification and recovery, plus an explicit `CORS_ORIGIN`.
+The Neon adapter provisions isolated customer databases; it does **not** replace the mandatory control-plane `DATABASE_URL`. The control-plane database must be separately provisioned and its connection URL configured on the API runtime. Production also requires `SL_API_KEY` and `SL_FROM` for native email verification and recovery through Sendliberty, plus an explicit `CORS_ORIGIN`. Sendliberty uses HTTPS API requests; no SMTP server or DNS setup is required.
 
 Repository Actions secrets and variables are not automatically made available to a deployed Render service. They must be added to the runtime's environment/secret configuration or passed through a deliberately configured deployment workflow. Never expose them to the browser or commit them.
 
