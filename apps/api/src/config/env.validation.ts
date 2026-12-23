@@ -324,7 +324,7 @@ export function validateEnvironment(environment: Environment): Environment {
       typeof sendlibertyFromValue !== "string" ||
       sendlibertyFromValue.trim() !== sendlibertyFromValue ||
       sendlibertyFromValue.length > 320 ||
-      !/^(?:[^<>]*<)?[^<>\\s@]+@[^<>\\s@]+\\.[^<>\\s@]+>?$/.test(sendlibertyFromValue)
+      !/^(?:[^<>]*<)?[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>?$/.test(sendlibertyFromValue)
     ) {
       throw new Error(
         "SL_API_KEY and a valid SL_FROM sender address must be configured together",
