@@ -100,7 +100,7 @@ export class AccountMailer {
         '"': "&quot;",
         "'": "&#39;",
       };
-      return entities[character];
+      return entities[character] ?? character;
     });
   }
 }
