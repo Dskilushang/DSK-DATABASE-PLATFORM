@@ -244,52 +244,50 @@ describe("validateEnvironment", () => {
     ).toThrow("SUPABASE_URL must be an HTTPS origin");
   });
 
-  it("validates optional SMTP delivery configuration for native authentication", () => {
+  it("validates optional Sendliberty transactional email configuration", () => {
     expect(
       validateEnvironment({
         ...validEnvironment,
-        AUTH_SMTP_URL: "smtps://mailer:local-only@smtp.example.test:465",
-        AUTH_EMAIL_FROM: "no-reply@example.test",
+        SL_API_KEY: "sl_example_key_1234567890",
+        SL_FROM: "DSK Platform <sender@gmail.com>",
       }),
     ).toMatchObject({
-      AUTH_SMTP_URL: "smtps://mailer:local-only@smtp.example.test:465",
-      AUTH_EMAIL_FROM: "no-reply@example.test",
+      SL_API_KEY: "sl_example_key_1234567890",
+      SL_FROM: "DSK Platform <sender@gmail.com>",
     });
-    expect(validateEnvironment(validEnvironment)).not.toHaveProperty(
-      "AUTH_SMTP_URL",
-    );
+    expect(validateEnvironment(validEnvironment)).not.toHaveProperty("SL_API_KEY");
 
     expect(() =>
       validateEnvironment({
         ...validEnvironment,
-        AUTH_SMTP_URL: "smtps://mailer@smtp.example.test",
+        SL_API_KEY: "sl_example_key_1234567890",
       }),
-    ).toThrow("must be configured together");
+    ).toThrow("SL_API_KEY and a valid SL_FROM sender address");
     expect(() =>
       validateEnvironment({
         ...validEnvironment,
-        AUTH_SMTP_URL: "https://smtp.example.test",
-        AUTH_EMAIL_FROM: "no-reply@example.test",
+        SL_API_KEY: "invalid-key",
+        SL_FROM: "sender@gmail.com",
       }),
-    ).toThrow("AUTH_SMTP_URL must use smtp:// or smtps://");
+    ).toThrow("SL_API_KEY and a valid SL_FROM sender address");
     expect(() =>
       validateEnvironment({
         ...validEnvironment,
-        AUTH_SMTP_URL: "smtp://smtp.example.test",
-        AUTH_EMAIL_FROM: "not an address",
+        SL_API_KEY: "sl_example_key_1234567890",
+        SL_FROM: "not an email",
       }),
-    ).toThrow("a valid AUTH_EMAIL_FROM address");
+    ).toThrow("a valid SL_FROM sender address");
     expect(() =>
       validateEnvironment({ ...validEnvironment, NODE_ENV: "production" }),
-    ).toThrow("AUTH_SMTP_URL and AUTH_EMAIL_FROM are required in production");
+    ).toThrow("SL_API_KEY and SL_FROM are required in production");
     expect(
       validateEnvironment({
         ...validEnvironment,
-        AUTH_SMTP_URL: "smtps://smtp.example.test",
-        AUTH_EMAIL_FROM: "no-reply@example.test",
+        SL_API_KEY: "sl_example_key_1234567890",
+        SL_FROM: "sender@gmail.com",
         NODE_ENV: "production",
       }),
-    ).toHaveProperty("AUTH_EMAIL_FROM", "no-reply@example.test");
+    ).toHaveProperty("SL_FROM", "sender@gmail.com");
   });
 
   it("accepts an optional strong owner-bootstrap secret and rejects weak values", () => {
