@@ -103,8 +103,8 @@ describe("validateEnvironment", () => {
         DATA_PLANE_CLUSTER_ID: "production",
         DATA_PLANE_CREDENTIALS_KEY: "b".repeat(64),
         NODE_ENV: "production",
-        AUTH_SMTP_URL: "smtps://smtp.example.test",
-        AUTH_EMAIL_FROM: "no-reply@example.test",
+        SL_API_KEY: "sl_example_key_1234567890",
+        SL_FROM: "sender@gmail.com",
       }),
     ).toHaveProperty("DATA_PLANE_CLUSTER_ID", "production");
     expect(() =>
