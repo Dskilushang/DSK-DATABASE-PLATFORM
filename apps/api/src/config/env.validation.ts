@@ -312,46 +312,29 @@ export function validateEnvironment(environment: Environment): Environment {
     platformOwnerBootstrapSecret = platformOwnerBootstrapSecretValue;
   }
 
-  const authSmtpUrlValue = environment.AUTH_SMTP_URL;
-  const authEmailFromValue = environment.AUTH_EMAIL_FROM;
-  let authSmtpUrl: string | undefined;
-  let authEmailFrom: string | undefined;
+  const sendlibertyApiKeyValue = environment.SL_API_KEY;
+  const sendlibertyFromValue = environment.SL_FROM;
+  let sendlibertyApiKey: string | undefined;
+  let sendlibertyFrom: string | undefined;
 
-  if (authSmtpUrlValue !== undefined || authEmailFromValue !== undefined) {
+  if (sendlibertyApiKeyValue !== undefined || sendlibertyFromValue !== undefined) {
     if (
-      typeof authSmtpUrlValue !== "string" ||
-      authSmtpUrlValue.trim() === "" ||
-      typeof authEmailFromValue !== "string" ||
-      authEmailFromValue.trim() !== authEmailFromValue ||
-      authEmailFromValue.length > 320 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmailFromValue)
+      typeof sendlibertyApiKeyValue !== "string" ||
+      !/^sl_[A-Za-z0-9_-]{12,253}$/.test(sendlibertyApiKeyValue) ||
+      typeof sendlibertyFromValue !== "string" ||
+      sendlibertyFromValue.trim() !== sendlibertyFromValue ||
+      sendlibertyFromValue.length > 320 ||
+      !/^(?:[^<>]*<)?[^<>\\s@]+@[^<>\\s@]+\\.[^<>\\s@]+>?$/.test(sendlibertyFromValue)
     ) {
       throw new Error(
-        "AUTH_SMTP_URL and a valid AUTH_EMAIL_FROM address must be configured together",
+        "SL_API_KEY and a valid SL_FROM sender address must be configured together",
       );
     }
-
-    let parsedSmtpUrl: URL;
-    try {
-      parsedSmtpUrl = new URL(authSmtpUrlValue);
-    } catch {
-      throw new Error("AUTH_SMTP_URL must be a valid SMTP URL");
-    }
-    if (
-      !["smtp:", "smtps:"].includes(parsedSmtpUrl.protocol) ||
-      parsedSmtpUrl.hostname === "" ||
-      parsedSmtpUrl.hash !== "" ||
-      (parsedSmtpUrl.username === "") !== (parsedSmtpUrl.password === "")
-    ) {
-      throw new Error(
-        "AUTH_SMTP_URL must use smtp:// or smtps://, include a host, and not contain a fragment",
-      );
-    }
-    authSmtpUrl = authSmtpUrlValue;
-    authEmailFrom = authEmailFromValue;
+    sendlibertyApiKey = sendlibertyApiKeyValue;
+    sendlibertyFrom = sendlibertyFromValue;
   } else if (environment.NODE_ENV === "production") {
     throw new Error(
-      "AUTH_SMTP_URL and AUTH_EMAIL_FROM are required in production for native email verification and account recovery",
+      "SL_API_KEY and SL_FROM are required in production for native email verification and account recovery",
     );
   }
 
@@ -412,8 +395,8 @@ export function validateEnvironment(environment: Environment): Environment {
     ...(platformOwnerBootstrapSecret
       ? { PLATFORM_OWNER_BOOTSTRAP_SECRET: platformOwnerBootstrapSecret }
       : {}),
-    ...(authSmtpUrl && authEmailFrom
-      ? { AUTH_SMTP_URL: authSmtpUrl, AUTH_EMAIL_FROM: authEmailFrom }
+    ...(sendlibertyApiKey && sendlibertyFrom
+      ? { SL_API_KEY: sendlibertyApiKey, SL_FROM: sendlibertyFrom }
       : {}),
   };
 }
