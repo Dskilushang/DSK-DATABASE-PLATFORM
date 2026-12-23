@@ -4,27 +4,25 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import nodemailer, { Transporter } from "nodemailer";
+
+interface SendlibertyResponse {
+  success?: boolean;
+  messageId?: string;
+}
 
 @Injectable()
 export class AccountMailer {
   private readonly logger = new Logger(AccountMailer.name);
-  private readonly transporter: Transporter | null;
+  private readonly apiKey: string | undefined;
   private readonly fromAddress: string | undefined;
 
   constructor(private readonly config: ConfigService) {
-    const smtpUrl = config.get<string>("AUTH_SMTP_URL");
-    this.fromAddress = config.get<string>("AUTH_EMAIL_FROM");
-    if (smtpUrl && this.fromAddress) {
-      const requireTLS = smtpUrl.startsWith("smtp:");
-      this.transporter = nodemailer.createTransport(smtpUrl, { requireTLS });
-    } else {
-      this.transporter = null;
-    }
+    this.apiKey = config.get<string>("SL_API_KEY");
+    this.fromAddress = config.get<string>("SL_FROM");
   }
 
   get isConfigured(): boolean {
-    return this.transporter !== null && this.fromAddress !== undefined;
+    return Boolean(this.apiKey && this.fromAddress);
   }
 
   async sendEmailVerification(email: string, token: string): Promise<void> {
@@ -44,26 +42,65 @@ export class AccountMailer {
   }
 
   private async send(to: string, subject: string, text: string): Promise<void> {
-    if (!this.transporter || !this.fromAddress) {
+    if (!this.apiKey || !this.fromAddress) {
       throw new ServiceUnavailableException(
         "Native account email delivery is not configured",
       );
     }
 
+    const html = `<p>${this.escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
     try {
-      await this.transporter.sendMail({
-        from: this.fromAddress,
-        to,
-        subject,
-        text,
-        disableFileAccess: true,
-        disableUrlAccess: true,
+      const response = await fetch("https://sendliberty.com/api/send", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: this.fromAddress,
+          to,
+          subject,
+          html,
+          text,
+        }),
+        signal: AbortSignal.timeout(10_000),
       });
-    } catch {
-      this.logger.error("Native account email delivery failed");
+
+      if (!response.ok) {
+        this.logger.error(
+          `Sendliberty email delivery failed with HTTP ${response.status}`,
+        );
+        throw new ServiceUnavailableException(
+          "Native account email delivery is temporarily unavailable",
+        );
+      }
+
+      const result = (await response.json()) as SendlibertyResponse;
+      if (result.success !== true) {
+        this.logger.error("Sendliberty returned an unsuccessful email response");
+        throw new ServiceUnavailableException(
+          "Native account email delivery is temporarily unavailable",
+        );
+      }
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      this.logger.error("Sendliberty email request failed");
       throw new ServiceUnavailableException(
         "Native account email delivery is temporarily unavailable",
       );
     }
+  }
+
+  private escapeHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (character) => {
+      const entities: Record<string, string> = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      };
+      return entities[character];
+    });
   }
 }
