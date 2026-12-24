@@ -366,7 +366,7 @@ export function DatabaseExplorerPage() {
           {catalogUsage ? <p className="panel-note">Gateway usage: {catalogUsage.requestsUsed}/{catalogUsage.dailyLimit} daily queries · {catalogUsage.remaining} remaining. Refreshing the schema uses one query request.</p> : null}
         </Panel>
       </div>
-      <p className="panel-note">Runtime credentials remain encrypted on the API server and are never returned to the browser. Catalog discovery uses the project's scoped DSK gateway and its configured query limits.</p>
+      <p className="panel-note">Runtime credentials remain encrypted on the API server and are never returned to the browser. Catalog discovery uses the project&apos;s scoped DSK gateway and its configured query limits.</p>
     </>
   );
 }
