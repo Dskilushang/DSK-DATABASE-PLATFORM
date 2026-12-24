@@ -73,8 +73,13 @@ function readRefreshCookie(request: Request): string | null {
 }
 
 function publicSession(session: DskAuthSession): Omit<DskAuthSession, "refreshToken"> {
-  const { refreshToken: _refreshToken, ...safeSession } = session;
-  return safeSession;
+  return {
+    user: session.user,
+    tokenType: session.tokenType,
+    accessToken: session.accessToken,
+    accessTokenExpiresAt: session.accessTokenExpiresAt,
+    refreshTokenExpiresAt: session.refreshTokenExpiresAt,
+  };
 }
 
 @Controller("auth")
