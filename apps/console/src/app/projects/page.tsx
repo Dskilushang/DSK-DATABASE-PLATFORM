@@ -20,6 +20,13 @@ import {
   StatusBadge,
 } from "../../components/ui";
 
+interface ProjectDatabaseStatusSummary {
+  projectId: string;
+  projectStatus: ProjectSummary["status"];
+  databaseStatus: "provisioning" | "active" | "rotating" | "failed" | "deleting" | null;
+  gateway: "ready" | "not_configured" | "unavailable";
+}
+
 function slugFrom(value: string) {
   return value
     .trim()
@@ -59,6 +66,7 @@ export default function ProjectsPage() {
   const [projectSlug, setProjectSlug] = useState("");
   const [organizationForProject, setOrganizationForProject] = useState("");
   const [saving, setSaving] = useState(false);
+  const [projectDatabaseStatuses, setProjectDatabaseStatuses] = useState<Record<string, ProjectDatabaseStatusSummary | null>>({});
 
   const loadWorkspace = useCallback(async () => {
     if (!session) return;
@@ -68,6 +76,7 @@ export default function ProjectsPage() {
       const rows = await request<OrganizationSummary[]>("/organizations");
       setOrganizations(rows);
       if (rows.length === 0) {
+        setProjectDatabaseStatuses({});
         setProjects([]);
         setProjectsLoaded(true);
         setSelectedProject(null);
@@ -80,6 +89,19 @@ export default function ProjectsPage() {
         })),
       );
       const loadedProjects = projectGroups.flatMap(({ projects: organizationProjects }) => organizationProjects);
+      const databaseStatusEntries = await Promise.all(
+        loadedProjects.map(async (project) => {
+          try {
+            const status = await request<ProjectDatabaseStatusSummary>(
+              `/organizations/${project.organizationId}/projects/${project.id}/database`,
+            );
+            return [project.id, status] as const;
+          } catch {
+            return [project.id, null] as const;
+          }
+        }),
+      );
+      setProjectDatabaseStatuses(Object.fromEntries(databaseStatusEntries));
       setProjects(loadedProjects);
       setProjectsLoaded(true);
       setOrganizationForProject((current) =>
@@ -99,6 +121,7 @@ export default function ProjectsPage() {
   useEffect(() => {
     if (!session) {
       setOrganizations([]);
+      setProjectDatabaseStatuses({});
       setProjects([]);
       setProjectsLoaded(false);
       setSelectedProject(null);
@@ -249,7 +272,24 @@ export default function ProjectsPage() {
                     <button className="project-name-button" onClick={() => setSelectedProject(project)}>{project.name}</button>
                     <span className="project-slug">{organizationNames.get(project.organizationId) ?? "Organization"} <span>/</span> {project.slug}</span>
                   </div>
-                  <div className="project-status-cell"><StatusBadge tone={statusTone(project.status)}>{project.status}</StatusBadge><small>Environment metadata unavailable</small></div>
+                  <div className="project-status-cell">
+                    <StatusBadge tone={statusTone(project.status)}>{project.status}</StatusBadge>
+                    <small>
+                      {projectDatabaseStatuses[project.id] === undefined
+                        ? "Database status loading…"
+                        : projectDatabaseStatuses[project.id] === null
+                          ? "Database status unavailable"
+                          : projectDatabaseStatuses[project.id]?.gateway === "not_configured"
+                            ? "Database provisioning not configured"
+                            : projectDatabaseStatuses[project.id]?.databaseStatus === "active"
+                              ? "Customer database active"
+                              : projectDatabaseStatuses[project.id]?.databaseStatus === "provisioning"
+                                ? "Database provisioning"
+                                : projectDatabaseStatuses[project.id]?.databaseStatus === "failed"
+                                  ? "Database provisioning failed"
+                                  : "No customer database"}
+                    </small>
+                  </div>
                   <div className="project-created-cell"><span>Created</span><strong>{new Date(project.createdAt).toLocaleDateString()}</strong></div>
                   <button className="icon-button project-select-button" aria-label={`Select ${project.name}`} onClick={() => setSelectedProject(project)}><Icon name="arrowRight" size={17} /></button>
                 </article>
@@ -300,6 +340,22 @@ export default function ProjectsPage() {
             <div><span>Slug</span><strong className="mono-text">{selectedProject.slug}</strong></div>
             <div><span>Status</span><StatusBadge tone={statusTone(selectedProject.status)}>{selectedProject.status}</StatusBadge></div>
             <div><span>Organization</span><strong>{organizationNames.get(selectedProject.organizationId) ?? selectedProject.organizationId}</strong></div>
+            <div><span>Customer database</span><strong>
+              {projectDatabaseStatuses[selectedProject.id] === undefined
+                ? "Checking…"
+                : projectDatabaseStatuses[selectedProject.id] === null
+                  ? "Status unavailable"
+                  : projectDatabaseStatuses[selectedProject.id]?.databaseStatus ?? "Not created"}
+            </strong></div>
+            <div><span>SQL gateway</span><strong>
+              {projectDatabaseStatuses[selectedProject.id]?.gateway === "ready"
+                ? "Ready"
+                : projectDatabaseStatuses[selectedProject.id]?.gateway === "not_configured"
+                  ? "Not configured"
+                  : projectDatabaseStatuses[selectedProject.id]?.gateway === "unavailable"
+                    ? "Unavailable"
+                    : "Not checked"}
+            </strong></div>
             <div className="project-detail-unavailable"><span>Organization members</span>{canManageMembers && selectedProject ? <Link className="button button-secondary" href={`/organizations/${selectedProject.organizationId}/members`}>Manage members</Link> : <strong>{session ? "Owner/admin access required" : "Sign in to view"}</strong>}</div>
           </div>
         ) : (
