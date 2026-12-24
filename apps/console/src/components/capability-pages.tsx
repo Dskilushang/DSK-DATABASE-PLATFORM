@@ -371,9 +371,6 @@ export function DatabaseExplorerPage() {
   );
 }
 
- </>
-  );
-}
 
 export function SqlEditorPage() {
   const { selectedProject, session, request } = useWorkspace();
