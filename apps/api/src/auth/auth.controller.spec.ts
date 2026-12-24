@@ -46,7 +46,7 @@ describe("AuthController", () => {
     );
     const res = response();
 
-    const result = await controller.login(
+    const result = await controller.browserLogin(
       { email: "person@example.test", password: "password" } as never,
       res,
     );
