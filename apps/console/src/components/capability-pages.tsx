@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "./icons";
 import {
   Button,
@@ -19,11 +19,7 @@ function UnavailableNotice({ feature }: { feature: string }) {
   return (
     <Notice tone="warning" title={`${feature} integration pending`}>
       The current backend has no endpoint for this surface. The console will not fabricate records or claim a successful operation.
-    </Notice>
-  );
-}
-
-export function DatabaseExplorerPage() {
+    </Notexport function DatabaseExplorerPage() {
   const { selectedProject, session, request, setProjects, setSelectedProject } = useWorkspace();
   const [view, setView] = useState<"tables" | "columns">("tables");
   const [projectDatabaseStatus, setProjectDatabaseStatus] = useState<{
@@ -37,21 +33,42 @@ export function DatabaseExplorerPage() {
   const [deleting, setDeleting] = useState(false);
   const [operationError, setOperationError] = useState<string | null>(null);
   const [operationNotice, setOperationNotice] = useState<string | null>(null);
+  const [tables, setTables] = useState<Array<{
+    table_schema: string;
+    table_name: string;
+    table_type: string;
+    columns: Array<{ name: string; dataType: string; nullable: string; ordinal: number }>;
+  }>>([]);
+  const [selectedTableKey, setSelectedTableKey] = useState("");
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogUsage, setCatalogUsage] = useState<{
+    requestsUsed: number;
+    dailyLimit: number;
+    remaining: number;
+  } | null>(null);
   const selectedProjectId = selectedProject?.id;
   const selectedOrganizationId = selectedProject?.organizationId;
   const accessToken = session?.accessToken;
 
   useEffect(() => {
     let current = true;
+    setProjectDatabaseStatus(null);
+    setTables([]);
+    setSelectedTableKey("");
+    setCatalogUsage(null);
     if (!selectedProjectId || !selectedOrganizationId || !accessToken) {
-      setProjectDatabaseStatus(null);
+      setLoadingStatus(false);
       return () => { current = false; };
     }
 
     setLoadingStatus(true);
-    void request<typeof projectDatabaseStatus>(
-      `/organizations/${selectedOrganizationId}/projects/${selectedProjectId}/database`,
-    )
+    void request<{
+      projectId: string;
+      projectStatus: string;
+      databaseStatus: string | null;
+      gateway: "ready" | "not_configured" | "unavailable";
+    }>(`/organizations/${selectedOrganizationId}/projects/${selectedProjectId}/database`)
       .then((status) => {
         if (current) setProjectDatabaseStatus(status);
       })
@@ -64,6 +81,92 @@ export function DatabaseExplorerPage() {
 
     return () => { current = false; };
   }, [request, selectedOrganizationId, selectedProjectId, accessToken]);
+
+  const databaseReady = projectDatabaseStatus?.databaseStatus === "active";
+  const gatewayReady = projectDatabaseStatus?.gateway === "ready";
+
+  const refreshCatalog = useCallback(async () => {
+    if (!selectedProjectId || !selectedOrganizationId || !accessToken || !databaseReady || !gatewayReady) {
+      setTables([]);
+      setSelectedTableKey("");
+      setCatalogUsage(null);
+      return;
+    }
+
+    setLoadingCatalog(true);
+    setCatalogError(null);
+    const sql = `SELECT
+      t.table_schema,
+      t.table_name,
+      t.table_type,
+      COALESCE(
+        json_agg(
+          json_build_object(
+            'name', c.column_name,
+            'dataType', c.data_type,
+            'nullable', c.is_nullable,
+            'ordinal', c.ordinal_position
+          ) ORDER BY c.ordinal_position
+        ) FILTER (WHERE c.column_name IS NOT NULL),
+        '[]'::json
+      ) AS columns
+    FROM information_schema.tables AS t
+    LEFT JOIN information_schema.columns AS c
+      ON c.table_schema = t.table_schema
+     AND c.table_name = t.table_name
+    WHERE t.table_schema NOT IN ('pg_catalog', 'information_schema')
+      AND t.table_type IN ('BASE TABLE', 'VIEW')
+    GROUP BY t.table_schema, t.table_name, t.table_type
+    ORDER BY t.table_schema, t.table_name
+    LIMIT 500`;
+
+    try {
+      const response = await request<{
+        rows: Array<{
+          table_schema: string;
+          table_name: string;
+          table_type: string;
+          columns: Array<{ name: string; dataType: string; nullable: string; ordinal: number }>;
+        }>;
+        usage: { requestsUsed: number; dailyLimit: number; remaining: number };
+      }>(
+        `/organizations/${selectedOrganizationId}/projects/${selectedProjectId}/database/query`,
+        { method: "POST", body: JSON.stringify({ sql, parameters: [] }) },
+      );
+      const loadedTables = response.rows.map((row) => ({
+        table_schema: row.table_schema,
+        table_name: row.table_name,
+        table_type: row.table_type,
+        columns: Array.isArray(row.columns) ? row.columns : [],
+      }));
+      setTables(loadedTables);
+      setSelectedTableKey((current) =>
+        loadedTables.some((table) => `${table.table_schema}.${table.table_name}` === current)
+          ? current
+          : loadedTables[0]
+            ? `${loadedTables[0].table_schema}.${loadedTables[0].table_name}`
+            : "",
+      );
+      setCatalogUsage(response.usage);
+    } catch (error) {
+      setTables([]);
+      setSelectedTableKey("");
+      setCatalogError(error instanceof Error ? error.message : "Schema discovery failed.");
+    } finally {
+      setLoadingCatalog(false);
+    }
+  }, [
+    accessToken,
+    databaseReady,
+    gatewayReady,
+    request,
+    selectedOrganizationId,
+    selectedProjectId,
+  ]);
+
+  useEffect(() => {
+    void refreshCatalog();
+  }, [refreshCatalog]);
 
   const provisionDatabase = async () => {
     if (!selectedProject || !session || provisioning) return;
@@ -147,17 +250,26 @@ export function DatabaseExplorerPage() {
     }
   };
 
-  const databaseReady = projectDatabaseStatus?.databaseStatus === "active";
-  const gatewayReady = projectDatabaseStatus?.gateway === "ready";
+  const selectedTable = tables.find(
+    (table) => `${table.table_schema}.${table.table_name}` === selectedTableKey,
+  );
 
   return (
     <>
       <PageHeading
         eyebrow="DATA / EXPLORER"
         title="Database explorer"
-        description="Provision a project database and inspect its state. Schema discovery and row browsing remain unavailable until a catalog API is implemented."
+        description="Discover real PostgreSQL tables, views and columns through the authenticated DSK SQL gateway. Catalog reads are subject to project permissions and query limits."
         action={
           <div className="button-row">
+            <Button
+              variant="secondary"
+              icon="refresh"
+              disabled={!gatewayReady || loadingCatalog || provisioning || deleting}
+              onClick={() => void refreshCatalog()}
+            >
+              {loadingCatalog ? "Refreshing…" : "Refresh schema"}
+            </Button>
             <Button
               variant="secondary"
               icon="database"
@@ -181,32 +293,81 @@ export function DatabaseExplorerPage() {
       {operationError ? <Notice tone="danger" title="Database operation failed">{operationError}</Notice> : null}
       {operationNotice ? <Notice tone={gatewayReady ? "success" : "warning"} title={gatewayReady ? "Gateway ready" : "Gateway unavailable"}>{operationNotice}</Notice> : null}
       {projectDatabaseStatus?.gateway === "not_configured" ? <Notice tone="warning" title="SQL gateway configuration is incomplete">Configure the API&apos;s server-side data-plane PostgreSQL settings and DATA_PLANE_CREDENTIALS_KEY. Existing databases without encrypted runtime credentials must be rotated after configuration.</Notice> : null}
+      {catalogError ? <Notice tone="danger" title="Schema discovery failed">{catalogError}</Notice> : null}
       <div className="explorer-toolbar">
         <div className="explorer-project">
           <span className="explorer-icon"><Icon name="database" size={17} /></span>
           <span><small>Selected project</small><strong>{selectedProject?.name ?? "No project selected"}</strong></span>
         </div>
-        <StatusBadge tone={loadingStatus ? "warning" : gatewayReady ? "success" : databaseReady ? "warning" : "neutral"}>
-          {loadingStatus ? "Checking project database" : gatewayReady ? "SQL gateway ready" : databaseReady ? "Database active · gateway unavailable" : projectDatabaseStatus?.databaseStatus ?? "Not provisioned"}
+        <StatusBadge tone={loadingStatus || loadingCatalog ? "warning" : gatewayReady ? "success" : databaseReady ? "warning" : "neutral"}>
+          {loadingStatus ? "Checking project database" : loadingCatalog ? "Loading schema" : gatewayReady ? "SQL gateway ready" : databaseReady ? "Database active · gateway unavailable" : projectDatabaseStatus?.databaseStatus ?? "Not provisioned"}
         </StatusBadge>
       </div>
       <div className="explorer-layout">
-        <Panel className="explorer-tree" title="Schema" subtitle="Catalog API pending">
+        <Panel className="explorer-tree" title="Schema" subtitle={loadingCatalog ? "Loading catalog…" : `${tables.length} tables/views`}>
           <div className="explorer-tabs" role="tablist" aria-label="Database object view">
             <button role="tab" aria-selected={view === "tables"} className={view === "tables" ? "explorer-tab explorer-tab-active" : "explorer-tab"} onClick={() => setView("tables")}>Tables</button>
             <button role="tab" aria-selected={view === "columns"} className={view === "columns" ? "explorer-tab explorer-tab-active" : "explorer-tab"} onClick={() => setView("columns")}>Columns</button>
           </div>
-          <EmptyState icon={view === "tables" ? "table" : "layers"} title={view === "tables" ? "No schema loaded" : "No columns loaded"} description={selectedProject ? "The API does not expose database catalog discovery yet." : "Select an authenticated project to continue."} />
+          {!gatewayReady ? (
+            <EmptyState icon="database" title="Gateway not ready" description="Schema discovery becomes available when this project's database and encrypted runtime credentials are active." />
+          ) : loadingCatalog ? (
+            <div className="skeleton-list" aria-label="Loading database schema"><span /><span /><span /></div>
+          ) : tables.length ? (
+            <div className="project-list">
+              {tables.map((table) => {
+                const key = `${table.table_schema}.${table.table_name}`;
+                return (
+                  <article className={selectedTableKey === key ? "project-row project-row-selected" : "project-row"} key={key}>
+                    <span className="project-symbol"><Icon name={table.table_type === "VIEW" ? "eye" : "table"} size={17} /></span>
+                    <div className="project-main-info">
+                      <button className="project-name-button" onClick={() => { setSelectedTableKey(key); setView("columns"); }}>{table.table_name}</button>
+                      <span className="project-slug">{table.table_schema} · {table.table_type === "VIEW" ? "View" : "Table"}</span>
+                    </div>
+                    <StatusBadge tone="neutral">{table.columns.length} columns</StatusBadge>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState icon="table" title="No application tables found" description="The catalog query returned no user tables or views in this project database." />
+          )}
         </Panel>
-        <Panel className="explorer-content" title={view === "tables" ? "Data preview" : "Column details"} subtitle={selectedProject ? `Project · ${selectedProject.name}` : "Select a project from the header"}>
-          <div className="explorer-table-wrap">
-            <div className="table-toolbar"><span className="table-context"><Icon name="table" size={15} /> No table selected</span><Button variant="ghost" icon="arrowRight" disabled>Open in SQL editor</Button></div>
-            <EmptyState icon="database" title="Schema browsing unavailable" description="The authenticated SQL gateway is available for SQL execution. Catalog discovery and automatic table previews have not been implemented yet." />
-          </div>
-          <p className="panel-note">Runtime credentials are encrypted on the API server and never returned to the browser. The SQL gateway uses the project&apos;s least-privilege role, not a platform or PostgreSQL administrator account.</p>
+        <Panel className="explorer-content" title={selectedTable ? selectedTable.table_name : "Table structure"} subtitle={selectedTable ? `${selectedTable.table_schema} · ${selectedTable.table_type}` : "Select a table to inspect its columns"}>
+          {selectedTable ? (
+            <>
+              <div className="explorer-tabs" role="tablist" aria-label="Table structure view">
+                <button role="tab" aria-selected={view === "tables"} className={view === "tables" ? "explorer-tab explorer-tab-active" : "explorer-tab"} onClick={() => setView("tables")}>Tables</button>
+                <button role="tab" aria-selected={view === "columns"} className={view === "columns" ? "explorer-tab explorer-tab-active" : "explorer-tab"} onClick={() => setView("columns")}>Columns</button>
+              </div>
+              {view === "columns" ? (
+                <div className="settings-list">
+                  {selectedTable.columns.map((column) => (
+                    <div key={column.name}>
+                      <span>{column.name}</span>
+                      <strong>{column.dataType} · {column.nullable === "YES" ? "Nullable" : "Not null"}</strong>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="explorer-table-wrap">
+                  <div className="table-toolbar"><span className="table-context"><Icon name="table" size={15} /> {selectedTable.table_schema}.{selectedTable.table_name}</span><StatusBadge tone="neutral">{selectedTable.columns.length} columns</StatusBadge></div>
+                  <p className="panel-note">Select the Columns tab to inspect field names, PostgreSQL types and nullability. Row preview is available through the SQL editor.</p>
+                </div>
+              )}
+            </>
+          ) : (
+            <EmptyState icon="table" title="Select a table" description="Choose a table or view from the schema list. Its columns and PostgreSQL types will appear here." />
+          )}
+          {catalogUsage ? <p className="panel-note">Gateway usage: {catalogUsage.requestsUsed}/{catalogUsage.dailyLimit} daily queries · {catalogUsage.remaining} remaining. Refreshing the schema uses one query request.</p> : null}
         </Panel>
       </div>
+      <p className="panel-note">Runtime credentials remain encrypted on the API server and are never returned to the browser. Catalog discovery uses the project's scoped DSK gateway and its configured query limits.</p>
     </>
+  );
+}
+
+ </>
   );
 }
 
