@@ -24,7 +24,6 @@ export interface DskSession {
   tokenType: "Bearer";
   accessToken: string;
   accessTokenExpiresAt: string;
-  refreshToken: string;
   refreshTokenExpiresAt: string;
 }
 
@@ -118,6 +117,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
+    const restoreSession = async () => {
+      try {
+        const response = await fetch("/api/v1/auth/session/refresh", {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const restored = (await responseBody(response)) as DskSession;
+        if (!cancelled) setSession(restored);
+      } catch {
+        // A missing, expired, or revoked cookie means the console stays signed out.
+      }
+    };
+
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
     const checkServices = async () => {
       try {
         const liveness = await fetch("/api/v1/health", { cache: "no-store" });
@@ -166,6 +190,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return fetch(`/api/v1${path}`, {
           ...init,
           headers,
+          credentials: "same-origin",
           cache: "no-store",
         });
       };
@@ -179,13 +204,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       if (response.status === 401 && session && refreshable && !anonymous) {
         try {
-          const refreshResponse = await fetch("/api/v1/auth/refresh", {
+          const refreshResponse = await fetch("/api/v1/auth/session/refresh", {
             method: "POST",
-            headers: {
-              Accept: "application/json",
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ refreshToken: session.refreshToken }),
+            headers: { Accept: "application/json" },
+            credentials: "same-origin",
             cache: "no-store",
           });
           if (!refreshResponse.ok) throw new Error("Session refresh rejected");

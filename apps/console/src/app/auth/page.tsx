@@ -189,7 +189,7 @@ export default function AuthenticationPage() {
       {session ? (
         <div className="auth-layout">
           <div className="auth-main-column">
-            <Panel title="Signed-in account" subtitle="Identity is returned by the DSK API; access and refresh tokens are kept in memory only.">
+            <Panel title="Signed-in account" subtitle="Identity is returned by the DSK API; the access token stays in memory and the refresh token is held in an HttpOnly cookie.">
               <div className="signed-in-card">
                 <span className="account-avatar account-avatar-large">{session.user.email.slice(0, 1).toUpperCase()}</span>
                 <div className="signed-in-copy">
@@ -255,8 +255,8 @@ export default function AuthenticationPage() {
             </Panel>
 
             <Panel title="Session security" subtitle="Token handling in this preview.">
-              <div className="security-note"><Icon name="lock" size={18} /><span>Tokens stay in React memory. They are not written to localStorage or exposed in the DOM.</span></div>
-              <div className="security-note"><Icon name="clock" size={18} /><span>Reloading this page clears the in-memory console session. The backend session remains subject to its expiry/revocation policy.</span></div>
+              <div className="security-note"><Icon name="lock" size={18} /><span>The access token stays in React memory. The refresh token is stored in a Secure, HttpOnly, SameSite cookie and is not readable by JavaScript.</span></div>
+              <div className="security-note"><Icon name="clock" size={18} /><span>Reloading restores the session through the HttpOnly refresh cookie. The backend still enforces expiry and revocation.</span></div>
             </Panel>
 
             <Panel title="External identity" subtitle="Supabase is optional; native DSK sign-in does not call it.">

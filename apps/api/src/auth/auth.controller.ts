@@ -11,8 +11,11 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
+  Res,
+  UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { DskAuthGuard } from "./dsk-auth.guard";
 import {
   VerifyEmailDto,
@@ -24,9 +27,55 @@ import {
   RegisterDto,
   ResetPasswordDto,
 } from "./auth.dto";
-import { DskAuthenticatedRequest, DskPrincipal } from "./auth.types";
+import {
+  DskAuthSession,
+  DskAuthenticatedRequest,
+  DskPrincipal,
+} from "./auth.types";
 import { AuthService } from "./auth.service";
 import { NativeAuthService } from "./native-auth.service";
+
+const REFRESH_COOKIE_NAME = "dsk_refresh";
+const REFRESH_COOKIE_PATH = "/api/v1/auth";
+const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+
+function refreshCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: REFRESH_COOKIE_PATH,
+  };
+}
+
+function setRefreshCookie(response: Response, refreshToken: string): void {
+  response.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+    ...refreshCookieOptions(),
+    maxAge: REFRESH_COOKIE_MAX_AGE,
+  });
+}
+
+function clearRefreshCookie(response: Response): void {
+  response.clearCookie(REFRESH_COOKIE_NAME, refreshCookieOptions());
+}
+
+function readRefreshCookie(request: Request): string | null {
+  const cookieHeader = request.headers.cookie;
+  if (!cookieHeader) return null;
+
+  for (const item of cookieHeader.split(";")) {
+    const separator = item.indexOf("=");
+    if (separator < 0) continue;
+    if (item.slice(0, separator).trim() !== REFRESH_COOKIE_NAME) continue;
+    return item.slice(separator + 1).trim() || null;
+  }
+  return null;
+}
+
+function publicSession(session: DskAuthSession): Omit<DskAuthSession, "refreshToken"> {
+  const { refreshToken: _refreshToken, ...safeSession } = session;
+  return safeSession;
+}
 
 @Controller("auth")
 export class AuthController {
@@ -45,15 +94,49 @@ export class AuthController {
   @Post("login")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
-  login(@Body() body: LoginDto) {
-    return this.nativeAuth.login(body.email, body.password);
+  async login(
+    @Body() body: LoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const session = await this.nativeAuth.login(body.email, body.password);
+    setRefreshCookie(response, session.refreshToken);
+    return publicSession(session);
   }
 
+  // Legacy body-based refresh remains available for API clients. The console
+  // uses the HttpOnly-cookie endpoint below and never receives the refresh token.
   @Post("refresh")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
-  refresh(@Body() body: RefreshSessionDto) {
-    return this.nativeAuth.refresh(body.refreshToken);
+  async refresh(
+    @Body() body: RefreshSessionDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const session = await this.nativeAuth.refresh(body.refreshToken);
+    setRefreshCookie(response, session.refreshToken);
+    return publicSession(session);
+  }
+
+  @Post("session/refresh")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store")
+  async refreshBrowserSession(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const refreshToken = readRefreshCookie(request);
+    if (!refreshToken) {
+      throw new UnauthorizedException("No DSK refresh session is available");
+    }
+
+    try {
+      const session = await this.nativeAuth.refresh(refreshToken);
+      setRefreshCookie(response, session.refreshToken);
+      return publicSession(session);
+    } catch (error) {
+      clearRefreshCookie(response);
+      throw error;
+    }
   }
 
   @Post("email/verify")
@@ -95,7 +178,10 @@ export class AuthController {
   @UseGuards(DskAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @Header("Cache-Control", "no-store")
-  async logout(@Req() request: DskAuthenticatedRequest): Promise<void> {
+  async logout(
+    @Req() request: DskAuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
     if (
       request.dskPrincipal.authProvider !== "native" ||
       !request.dskPrincipal.sessionId
@@ -105,14 +191,20 @@ export class AuthController {
       );
     }
     await this.nativeAuth.logout(request.dskPrincipal.sessionId);
+    clearRefreshCookie(response);
   }
 
   @Post("logout-all")
   @UseGuards(DskAuthGuard)
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
-  logoutAll(@Req() request: DskAuthenticatedRequest) {
-    return this.nativeAuth.logoutAll(request.dskPrincipal.id);
+  async logoutAll(
+    @Req() request: DskAuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.nativeAuth.logoutAll(request.dskPrincipal.id);
+    clearRefreshCookie(response);
+    return result;
   }
 
   @Get("identities")
