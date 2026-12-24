@@ -264,7 +264,7 @@ function UnavailableNotice({ feature }: { feature: string }) {
           <div className="button-row">
             <Button
               variant="secondary"
-              icon="refresh"
+              icon="activity"
               disabled={!gatewayReady || loadingCatalog || provisioning || deleting}
               onClick={() => void refreshCatalog()}
             >
@@ -319,7 +319,7 @@ function UnavailableNotice({ feature }: { feature: string }) {
                 const key = `${table.table_schema}.${table.table_name}`;
                 return (
                   <article className={selectedTableKey === key ? "project-row project-row-selected" : "project-row"} key={key}>
-                    <span className="project-symbol"><Icon name={table.table_type === "VIEW" ? "eye" : "table"} size={17} /></span>
+                    <span className="project-symbol"><Icon name="table" size={17} /></span>
                     <div className="project-main-info">
                       <button className="project-name-button" onClick={() => { setSelectedTableKey(key); setView("columns"); }}>{table.table_name}</button>
                       <span className="project-slug">{table.table_schema} · {table.table_type === "VIEW" ? "View" : "Table"}</span>
