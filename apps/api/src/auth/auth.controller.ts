@@ -94,7 +94,14 @@ export class AuthController {
   @Post("login")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
-  async login(
+  login(@Body() body: LoginDto) {
+    return this.nativeAuth.login(body.email, body.password);
+  }
+
+  @Post("browser/login")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store")
+  async browserLogin(
     @Body() body: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -103,18 +110,12 @@ export class AuthController {
     return publicSession(session);
   }
 
-  // Legacy body-based refresh remains available for API clients. The console
-  // uses the HttpOnly-cookie endpoint below and never receives the refresh token.
+  // Body-based refresh remains available for API clients.
   @Post("refresh")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store")
-  async refresh(
-    @Body() body: RefreshSessionDto,
-    @Res({ passthrough: true }) response: Response,
-  ) {
-    const session = await this.nativeAuth.refresh(body.refreshToken);
-    setRefreshCookie(response, session.refreshToken);
-    return publicSession(session);
+  refresh(@Body() body: RefreshSessionDto) {
+    return this.nativeAuth.refresh(body.refreshToken);
   }
 
   @Post("session/refresh")

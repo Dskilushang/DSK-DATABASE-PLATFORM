@@ -237,7 +237,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       const nextSession = await request<DskSession>(
-        "/auth/login",
+        "/auth/browser/login",
         {
           method: "POST",
           body: JSON.stringify({ email, password }),

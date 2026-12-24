@@ -31,7 +31,7 @@ function response() {
 }
 
 describe("AuthController", () => {
-  it("sets the refresh token as HttpOnly cookie and omits it from login JSON", async () => {
+  it("sets the refresh token as HttpOnly cookie and omits it from browser-login JSON", async () => {
     const login = jest.fn().mockResolvedValue({
       user: { id: userId, email: "person@example.test", emailVerifiedAt: "2026-12-17T12:00:00.000Z" },
       tokenType: "Bearer",
