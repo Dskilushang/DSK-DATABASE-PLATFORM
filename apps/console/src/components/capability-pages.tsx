@@ -19,7 +19,11 @@ function UnavailableNotice({ feature }: { feature: string }) {
   return (
     <Notice tone="warning" title={`${feature} integration pending`}>
       The current backend has no endpoint for this surface. The console will not fabricate records or claim a successful operation.
-    </Notexport function DatabaseExplorerPage() {
+    </Notice>
+  );
+}
+
+export function DatabaseExplorerPage() {
   const { selectedProject, session, request, setProjects, setSelectedProject } = useWorkspace();
   const [view, setView] = useState<"tables" | "columns">("tables");
   const [projectDatabaseStatus, setProjectDatabaseStatus] = useState<{
