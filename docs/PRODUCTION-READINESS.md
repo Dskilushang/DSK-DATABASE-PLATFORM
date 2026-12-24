@@ -1,65 +1,75 @@
-# Production provider and cost guardrail
+# Production readiness and deployment status
 
-## Current decision
+Last verified: 2026-12-24
 
-The active requirement is **no cloud charges and no payment after a free trial**. No paid production provider, cloud staging resource, or domain purchase is approved. Do not create or modify cloud resources until the account-specific limits, zero-cost behavior and deployment plan have been reviewed and explicitly approved.
+## Current deployment snapshot
 
-Native DSK authentication is primary; Supabase Auth remains an optional external identity adapter. Neon is selected for the control plane and isolated customer databases; Render remains the selected application-hosting target. Selection is an architecture decision, not proof that services are deployed or live.
+The repository is deployed from the `main` branch to two Render Free web services:
 
-## Implementation and validation snapshot
+| Component | Render service | Public URL | Latest verified deployment |
+|---|---|---|---|
+| DSK API | `dsk-database-platform-api` | https://dsk-database-platform-api.onrender.com | `883dc43877edf8b95e776649312c472684892f15` — Live |
+| DSK Console | `dsk-database-platform-console` | https://dsk-database-platform-console.onrender.com | `883dc43877edf8b95e776649312c472684892f15` — Live |
 
-The repository now contains:
-- Native DSK identity, sessions, organizations/projects and tenant authorization.
-- PostgreSQL control-plane migrations and a scoped SQL gateway.
-- A PostgreSQL project-database provider and a Neon Management API provider adapter.
-- Neon project creation with operation polling, early persistence of provider identifiers, a DSK-managed least-privilege runtime role, encrypted runtime connection URIs, credential rotation, deletion safeguards and compensation cleanup.
-- Automated tests for the Neon API client and provider lifecycle, plus PostgreSQL integration tests for the existing control-plane/data-plane behavior.
-- GitHub Actions CI for migrations, schema checks, PostgreSQL integration, SDK HTTP E2E, rollback, lint, typecheck, tests, builds and Docker image builds.
+The console's latest Render logs confirm that Next.js 15.5.31 started successfully and reported `Ready`; Render marked the service Live. The earlier console deployment using the same code before the Next.js runtime correction failed during update. The correction removed `output: "standalone"` so the configured `next start` command is valid.
 
-The latest verified CI run for commit [`1b1b821`](https://github.com/Dskilushang/DSK-DATABASE-PLATFORM/commit/1b1b821ba5c3c61cef5d4e37094aed63bb040576) completed successfully: [workflow run #151](https://github.com/Dskilushang/DSK-DATABASE-PLATFORM/actions/runs/50704867198).
+GitHub Actions CI run #173 for commit `883dc438` completed successfully. It passed PostgreSQL migrations and integration checks, SDK HTTP E2E, native authentication and tenant authorization tests, data-plane lifecycle tests, rollback checks, lint, typecheck, unit tests, application builds and Docker image builds.
 
-**Not yet live-validated:** the Neon API key has not been used by a deployed DSK API; no real Neon tenant project has been provisioned by DSK; no control-plane database has been created in Neon; no public API or console has been deployed. The GitHub Actions CI uses mocked Neon API tests and disposable PostgreSQL, not a live Neon account.
+The API's readiness endpoint was previously verified with `status: "ok"` and `checks.database: "ok"`. A fresh browser-based end-to-end check against the public console and API has not yet been completed. Render deployment status and a successful build are not substitutes for that check.
 
-## Required runtime configuration
+## Current application capabilities
 
-The API always requires `DATABASE_URL` for the DSK control-plane PostgreSQL database. Neon project provisioning additionally requires all of:
+Implemented in the repository:
+- Native DSK authentication, email verification/recovery flows, session refresh through an HttpOnly cookie, logout and session revocation.
+- Organizations, membership roles, projects and tenant authorization.
+- PostgreSQL control-plane migrations and API health/readiness checks.
+- Project database lifecycle API, provider abstraction, Neon management adapter, encrypted runtime credentials, credential rotation and deletion safeguards.
+- Console pages for Overview, Projects, Explorer, SQL Editor, Auth, Storage, Realtime, Functions, Settings and Monitoring.
+- The Projects page loads organizations/projects through the DSK API and requests each project's database status. Project creation creates metadata only; it does not create a customer database.
+
+Not yet proven as working end-to-end in the deployed browser:
+- Browser sign-in/session restoration and authenticated organization/project workflows.
+- Console-to-API proxy routing under the deployed Render configuration.
+- SQL Editor execution through a configured customer database gateway.
+- Full customer database provisioning, query, credential rotation and deletion against a live provider.
+
+The console must not represent a feature as operational merely because its page exists.
+
+## Provider and zero-cost guardrails
+
+The active requirement is **$0 spend**, with no payment method or paid resource approved. Render services currently use the Free plan. Free hosting may sleep, has resource limits and is not a production availability guarantee.
+
+Neon is the selected PostgreSQL data-plane provider, but selection is an architecture decision, not proof that customer databases are provisioned. The deployed API currently does not have the complete data-plane configuration required to create customer databases and open the SQL gateway. The required configuration includes:
 - `NEON_API_KEY` (secret)
 - `NEON_ORG_ID`
 - `NEON_REGION_ID`
 - `DATA_PLANE_CREDENTIALS_KEY` (secret, 32 random bytes encoded as 64 hexadecimal characters)
+- Any required data-plane admin connection and cluster identifiers used by the current API configuration.
 
-The Neon adapter provisions isolated customer databases; it does **not** replace the mandatory control-plane `DATABASE_URL`. The control-plane database must be separately provisioned and its connection URL configured on the API runtime. Production also requires `SL_API_KEY` and `SL_FROM` for native email verification and recovery through Sendliberty, plus an explicit `CORS_ORIGIN`. Sendliberty uses HTTPS API requests; no SMTP server or DNS setup is required.
+Never expose these values in chat, logs, browser code or Git. Do not initiate a real provider create/delete operation until account-specific free limits, billing behavior and cleanup safeguards have been reviewed and the account owner explicitly approves it.
 
-Repository Actions secrets and variables are not automatically made available to a deployed Render service. They must be added to the runtime's environment/secret configuration or passed through a deliberately configured deployment workflow. Never expose them to the browser or commit them.
+A free tier, trial or promotional credit is not a guarantee of zero future charges. Storage, compute, egress, backups, quotas and plan terms can change. Do not add a payment method, upgrade a service, buy a domain or create a potentially billable resource without explicit approval.
 
-## Still unimplemented or unverified
+## Console/API integration notes
 
-- Live Neon API authentication and a real project lifecycle test.
-- A separately provisioned, persistent Neon control-plane PostgreSQL database and its migrations.
-- Render service/console deployment, runtime secret wiring, HTTPS endpoint and CORS verification.
-- Static console export and removal of its server-side proxy before using a static hosting target.
-- Neon Object Storage integration, scoped upload/download authorization and storage lifecycle.
-- Browser-based console E2E, backup/restore with integrity checks, project API keys, invitations/member administration, persistent audit/metrics/logging/alerts, IP/global abuse controls, Realtime and a safe isolated Functions runtime.
-- Production load, availability, incident response, retention and operational monitoring.
+The console uses same-origin requests under `/api/v1/*`; Next.js rewrites these to the configured `DSK_API_PROXY_ORIGIN`. The Dockerfile currently has a Compose-oriented fallback of `http://api:4000`; Docker Compose explicitly supplies that internal service address. Render has a `DSK_API_PROXY_ORIGIN` environment variable configured, but its value is intentionally not recorded here. Verify the deployed proxy by checking browser requests and API request logs before changing the value or the Dockerfile.
 
-Storage, Realtime and Functions must remain marked unavailable in the console until their real APIs are implemented and tested.
+Do not assume GitHub repository secrets are automatically available to Render. Runtime secrets must be configured on the actual API service and must never be committed.
 
-## No-cloud-cost development path
+## Remaining work, in priority order
 
-- Use the existing PostgreSQL 17 GitHub Actions service for disposable integration tests. GitHub usage remains subject to the repository owner's plan and included minutes.
-- Use local Docker Compose PostgreSQL only on a machine where Docker is already installed.
-- These paths validate code and migrations; they are not 24/7 hosting, production backups, high availability or customer support.
+1. Verify the deployed public console loads, then verify its liveness/readiness calls through the same-origin proxy.
+2. Perform browser E2E for sign-in, session refresh, organization list, project list and project metadata creation. Use a test account and avoid destructive changes to real user data.
+3. Verify the control-plane database connection and schema on the deployed API.
+4. Complete the SQL gateway configuration only after the zero-cost provider decision and required secrets are explicitly approved; until then, keep customer database provisioning disabled.
+5. Implement and test the SQL Editor against a real, isolated test database before enabling it.
+6. Implement Storage, Realtime and Functions as separate scoped services. Until their APIs, authorization and isolation are implemented and tested, mark them unavailable.
+7. Add operational safeguards: audit events, usage limits, backups/restore verification, abuse controls, monitoring and incident procedures.
 
-A trial, promotional credit or advertised free tier is not a guarantee of zero future charges. Eligibility, quotas, overages, storage, backups, networking and data transfer can change. A budget alert is not a hard spend cap. If strict zero spend remains mandatory, keep public hosting deferred until current account-specific terms are checked and the account owner approves the exact resources.
+## Development and deployment rules
 
-## Deployment safety gates
-
-1. Verify current account-specific Neon Free limits, project quotas, region availability, storage/egress and suspension behavior.
-2. Provision a dedicated control-plane database only after the account owner explicitly approves the resource and confirms zero-cost terms.
-3. Configure runtime secrets in the actual API host; do not assume GitHub repository secrets are automatically available there.
-4. Apply migrations to the new disposable/purpose-created control-plane database and verify schema/auth checks before storing real user data.
-5. Run a controlled Neon project create/query/rotate/delete test, verify tenant isolation and confirm cleanup.
-6. Configure Render API and console only after static-console compatibility, CORS, SMTP and secret handling are validated.
-7. Obtain explicit approval before any paid upgrade, payment method, custom domain or resource that may incur charges.
-
-No public host, DNS/domain, HTTPS deployment, production secret store, or external application endpoint has been created or verified. Never send passwords, access keys, tokens or connection URLs in chat.
+- Work directly on `main`; do not create secondary branches or pull requests.
+- Keep changes small, inspect the current code before editing, and run CI after every commit.
+- Do not claim a feature is complete based only on a successful build or a page existing.
+- Do not create or delete external customer resources, enable paid services, or accept charges without explicit approval.
+- GitHub Actions uses disposable PostgreSQL and automated provider tests; these validate code but are not a live Neon tenant lifecycle test.
