@@ -118,18 +118,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     const restoreSession = async () => {
-      try {
-        const response = await fetch("/api/v1/auth/session/refresh", {
-          method: "POST",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        if (!response.ok) return;
-        const restored = (await responseBody(response)) as DskSession;
-        if (!cancelled) setSession(restored);
-      } catch {
-        // A missing, expired, or revoked cookie means the console stays signed out.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const controller = new AbortController();
+          const timeout = window.setTimeout(() => controller.abort(), 12_000);
+          let response: Response;
+          try {
+            response = await fetch("/api/v1/auth/session/refresh", {
+              method: "POST",
+              headers: { Accept: "application/json" },
+              credentials: "same-origin",
+              cache: "no-store",
+              signal: controller.signal,
+            });
+          } finally {
+            window.clearTimeout(timeout);
+          }
+          if (!response.ok) return;
+          const restored = (await responseBody(response)) as DskSession;
+          if (!cancelled && restored?.accessToken) setSession(restored);
+          return;
+        } catch {
+          if (cancelled || attempt === 2) return;
+          await new Promise((resolve) => window.setTimeout(resolve, 1_500 * (attempt + 1)));
+        }
       }
     };
 
@@ -142,26 +154,54 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
+    let checking = false;
     const checkServices = async () => {
+      if (checking || cancelled) return;
+      checking = true;
       try {
-        const liveness = await fetch("/api/v1/health", { cache: "no-store" });
+        let liveness: Response | null = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const controller = new AbortController();
+          const timeout = window.setTimeout(() => controller.abort(), 12_000);
+          try {
+            liveness = await fetch("/api/v1/health", {
+              cache: "no-store",
+              signal: controller.signal,
+            });
+          } catch {
+            liveness = null;
+          } finally {
+            window.clearTimeout(timeout);
+          }
+          if (liveness?.ok || cancelled) break;
+          if (attempt < 2) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1_500 * (attempt + 1)));
+          }
+        }
         if (cancelled) return;
-        if (!liveness.ok) {
+        if (!liveness?.ok) {
           setApiStatus("offline");
           setDatabaseStatus("unavailable");
           return;
         }
         setApiStatus("online");
 
-        const readiness = await fetch("/api/v1/health/ready", {
-          cache: "no-store",
-        });
-        if (cancelled) return;
-        setDatabaseStatus(readiness.ok ? "ready" : "unavailable");
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 12_000);
+        try {
+          const readiness = await fetch("/api/v1/health/ready", {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (!cancelled) setDatabaseStatus(readiness.ok ? "ready" : "unavailable");
+        } finally {
+          window.clearTimeout(timeout);
+        }
       } catch {
         if (cancelled) return;
-        setApiStatus("offline");
         setDatabaseStatus("unavailable");
+      } finally {
+        checking = false;
       }
     };
 
