@@ -67,6 +67,7 @@ export default function ProjectsPage() {
   const [organizationForProject, setOrganizationForProject] = useState("");
   const [saving, setSaving] = useState(false);
   const [projectDatabaseStatuses, setProjectDatabaseStatuses] = useState<Record<string, ProjectDatabaseStatusSummary | null>>({});
+  const [provisioningProjectId, setProvisioningProjectId] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     if (!session) return;
@@ -183,6 +184,45 @@ export default function ProjectsPage() {
       setPageError(caught instanceof Error ? caught.message : "Project creation failed.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function provisionSelectedProjectDatabase() {
+    if (!selectedProject || provisioningProjectId) return;
+    const project = selectedProject;
+    setProvisioningProjectId(project.id);
+    setPageError("");
+    setActionMessage("");
+    try {
+      const result = await request<{
+        projectId: string;
+        databaseName: string;
+        status: "active";
+        gateway: "ready" | "not_configured";
+      }>(`/organizations/${project.organizationId}/projects/${project.id}/database`, {
+        method: "POST",
+      });
+      setActionMessage(
+        result.gateway === "ready"
+          ? "La base PostgreSQL cliente est créée et la passerelle SQL est prête."
+          : "La base PostgreSQL est créée, mais la passerelle SQL nécessite encore la configuration des identifiants.",
+      );
+      setProjects((current) =>
+        current.map((item) =>
+          item.id === project.id ? { ...item, status: "active" } : item,
+        ),
+      );
+      await loadWorkspace();
+    } catch (caught) {
+      setPageError(
+        caught instanceof ApiError
+          ? caught.message
+          : caught instanceof Error
+            ? caught.message
+            : "Le provisionnement de la base PostgreSQL a échoué.",
+      );
+    } finally {
+      setProvisioningProjectId(null);
     }
   }
 
@@ -358,6 +398,25 @@ export default function ProjectsPage() {
             </strong></div>
             <div className="project-detail-unavailable"><span>Organization members</span>{canManageMembers && selectedProject ? <Link className="button button-secondary" href={`/organizations/${selectedProject.organizationId}/members`}>Manage members</Link> : <strong>{session ? "Owner/admin access required" : "Sign in to view"}</strong>}</div>
           </div>
+          {projectDatabaseStatuses[selectedProject.id]?.databaseStatus !== "active" ? (
+            <div className="form-stack">
+              <p className="panel-note">
+                Crée une base PostgreSQL Neon dédiée à ce projet. Cette opération provisionne une ressource distante.
+              </p>
+              <Button
+                type="button"
+                icon="database"
+                disabled={!session || apiStatus !== "online" || databaseStatus !== "ready" || provisioningProjectId !== null || projectDatabaseStatuses[selectedProject.id] === null}
+                onClick={() => void provisionSelectedProjectDatabase()}
+              >
+                {provisioningProjectId === selectedProject.id
+                  ? "Provisionnement en cours…"
+                  : projectDatabaseStatuses[selectedProject.id]?.databaseStatus === "provisioning"
+                    ? "Provisionnement en cours…"
+                    : "Créer la base PostgreSQL"}
+              </Button>
+            </div>
+          ) : null}
         ) : (
           <EmptyState icon="table" title="Select a project" description="Choose a project above to inspect the metadata the control-plane API actually provides." />
         )}
