@@ -1,6 +1,6 @@
 # Production readiness and deployment status
 
-Last verified: 2026-12-24
+Last verified: 2026-12-25
 
 ## Current deployment snapshot
 
@@ -8,14 +8,14 @@ The repository is deployed from the `main` branch to two Render Free web service
 
 | Component | Render service | Public URL | Latest verified deployment |
 |---|---|---|---|
-| DSK API | `dsk-database-platform-api` | https://dsk-database-platform-api.onrender.com | `883dc43877edf8b95e776649312c472684892f15` — Live |
-| DSK Console | `dsk-database-platform-console` | https://dsk-database-platform-console.onrender.com | `883dc43877edf8b95e776649312c472684892f15` — Live |
+| DSK API | `dsk-database-platform-api` | https://dsk-database-platform-api.onrender.com | `9d7b993c7baea0a9ef550589b66f3126387a5838` — Live |
+| DSK Console | `dsk-database-platform-console` | https://dsk-database-platform-console.onrender.com | `9d7b993c7baea0a9ef550589b66f3126387a5838` — Live |
 
 The console's latest Render logs confirm that Next.js 15.5.31 started successfully and reported `Ready`; Render marked the service Live. The earlier console deployment using the same code before the Next.js runtime correction failed during update. The correction removed `output: "standalone"` so the configured `next start` command is valid.
 
-GitHub Actions CI run #173 for commit `883dc438` completed successfully. It passed PostgreSQL migrations and integration checks, SDK HTTP E2E, native authentication and tenant authorization tests, data-plane lifecycle tests, rollback checks, lint, typecheck, unit tests, application builds and Docker image builds.
+GitHub Actions CI run #180 for commit `9d7b993c` completed successfully. It passed PostgreSQL migrations and integration checks, SDK HTTP E2E, native authentication and tenant authorization tests, data-plane lifecycle tests, rollback checks, lint, typecheck, unit tests, application builds and Docker image builds.
 
-The API's readiness endpoint was previously verified with `status: "ok"` and `checks.database: "ok"`. A fresh browser-based end-to-end check against the public console and API has not yet been completed. Render deployment status and a successful build are not substitutes for that check.
+The API's readiness endpoint was previously verified with `status: "ok"` and `checks.database: "ok"`. On 2026-12-25, Render still reports the API and console deployments from commit `9d7b993c` as Live, and GitHub CI run #180 remains the latest verified successful workflow run. A fresh browser-based end-to-end check against the public console and API has not yet been completed. Render deployment status and a successful build are not substitutes for that check.
 
 ## Current application capabilities
 
@@ -39,12 +39,12 @@ The console must not represent a feature as operational merely because its page 
 
 The active requirement is **$0 spend**, with no payment method or paid resource approved. Render services currently use the Free plan. Free hosting may sleep, has resource limits and is not a production availability guarantee.
 
-Neon is the selected PostgreSQL data-plane provider, but selection is an architecture decision, not proof that customer databases are provisioned. The deployed API currently does not have the complete data-plane configuration required to create customer databases and open the SQL gateway. The required configuration includes:
+Neon is the selected PostgreSQL data-plane provider, but selection is an architecture decision, not proof that customer databases are provisioned. A fresh Render environment-variable name audit on 2026-12-25 found only `API_PORT`, `AUTH_SMTP_URL`, `DATABASE_URL`, `SL_API_KEY` and `SL_FROM` on the API service. The Neon and credential-vault settings are absent, so the deployed API cannot provision Neon customer databases or enable the SQL gateway. The required Neon configuration includes:
 - `NEON_API_KEY` (secret)
 - `NEON_ORG_ID`
 - `NEON_REGION_ID`
 - `DATA_PLANE_CREDENTIALS_KEY` (secret, 32 random bytes encoded as 64 hexadecimal characters)
-- Any required data-plane admin connection and cluster identifiers used by the current API configuration.
+- `DATA_PLANE_ADMIN_DATABASE_URL` and `DATA_PLANE_CLUSTER_ID` are needed only if the alternative direct-PostgreSQL provisioner is selected; they are not the required Neon path.
 
 Never expose these values in chat, logs, browser code or Git. Do not initiate a real provider create/delete operation until account-specific free limits, billing behavior and cleanup safeguards have been reviewed and the account owner explicitly approves it.
 
@@ -61,7 +61,7 @@ Do not assume GitHub repository secrets are automatically available to Render. R
 1. Verify the deployed public console loads, then verify its liveness/readiness calls through the same-origin proxy.
 2. Perform browser E2E for sign-in, session refresh, organization list, project list and project metadata creation. Use a test account and avoid destructive changes to real user data.
 3. Verify the control-plane database connection and schema on the deployed API.
-4. Complete the SQL gateway configuration only after the zero-cost provider decision and required secrets are explicitly approved; until then, keep customer database provisioning disabled.
+4. Configure Neon only after reviewing the account's free-tier limits and billing behavior, then add `NEON_API_KEY`, `NEON_ORG_ID`, `NEON_REGION_ID` and `DATA_PLANE_CREDENTIALS_KEY` to the Render API service. Until then, customer database provisioning remains unavailable.
 5. Implement and test the SQL Editor against a real, isolated test database before enabling it.
 6. Implement Storage, Realtime and Functions as separate scoped services. Until their APIs, authorization and isolation are implemented and tested, mark them unavailable.
 7. Add operational safeguards: audit events, usage limits, backups/restore verification, abuse controls, monitoring and incident procedures.
