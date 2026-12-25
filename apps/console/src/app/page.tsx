@@ -95,9 +95,9 @@ export default function OverviewPage() {
             />
             <HealthRow
               label="Project SQL gateway"
-              value="Not connected"
-              tone="neutral"
-              detail="No query execution API is available"
+              value="Not yet verified"
+              tone="warning"
+              detail="Authenticated SQL route exists; a provisioned project query must pass"
             />
           </div>
           <div className="health-footnote">
