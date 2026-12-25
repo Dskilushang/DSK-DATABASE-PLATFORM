@@ -375,6 +375,7 @@ export default function ProjectsPage() {
 
       <Panel className="project-capabilities-panel" title="Project details" subtitle="Only fields returned by the current API are shown.">
         {selectedProject ? (
+          <>
           <div className="project-detail-grid">
             <div><span>Project</span><strong>{selectedProject.name}</strong></div>
             <div><span>Slug</span><strong className="mono-text">{selectedProject.slug}</strong></div>
@@ -417,6 +418,7 @@ export default function ProjectsPage() {
               </Button>
             </div>
           ) : null}
+          </>
         ) : (
           <EmptyState icon="table" title="Select a project" description="Choose a project above to inspect the metadata the control-plane API actually provides." />
         )}
