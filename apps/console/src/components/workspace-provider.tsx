@@ -99,6 +99,24 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
+async function timedFetch(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs = 15_000,
+): Promise<Response> {
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(`L’API DSK n’a pas répondu dans le délai de ${Math.round(timeoutMs / 1000)} secondes. Réessaie.`);
+    }
+    throw error;
+  }
+}
+
 async function responseBody(response: Response): Promise<unknown> {
   if (response.status === 204) return undefined;
   return response.json().catch(() => undefined);
@@ -227,7 +245,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           headers.set("Content-Type", "application/json");
         }
         if (token) headers.set("Authorization", `Bearer ${token}`);
-        return fetch(`/api/v1${path}`, {
+        return timedFetch(`/api/v1${path}`, {
           ...init,
           headers,
           credentials: "same-origin",
@@ -244,7 +262,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       if (response.status === 401 && session && refreshable && !anonymous) {
         try {
-          const refreshResponse = await fetch("/api/v1/auth/session/refresh", {
+          const refreshResponse = await timedFetch("/api/v1/auth/session/refresh", {
             method: "POST",
             headers: { Accept: "application/json" },
             credentials: "same-origin",
