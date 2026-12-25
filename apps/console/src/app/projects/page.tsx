@@ -90,34 +90,22 @@ export default function ProjectsPage() {
         })),
       );
       const loadedProjects = projectGroups.flatMap(({ projects: organizationProjects }) => organizationProjects);
-      const databaseStatusEntries = await Promise.all(
-        loadedProjects.map(async (project) => {
-          try {
-            const status = await request<ProjectDatabaseStatusSummary>(
-              `/organizations/${project.organizationId}/projects/${project.id}/database`,
-            );
-            return [project.id, status] as const;
-          } catch {
-            return [project.id, null] as const;
-          }
-        }),
-      );
-      setProjectDatabaseStatuses(Object.fromEntries(databaseStatusEntries));
+      setProjectDatabaseStatuses({});
       setProjects(loadedProjects);
       setProjectsLoaded(true);
       setOrganizationForProject((current) =>
         rows.some((organization) => organization.id === current) ? current : rows[0]?.id ?? "",
       );
-      if (selectedProject && !loadedProjects.some((project) => project.id === selectedProject.id)) {
-        setSelectedProject(null);
-      }
+      setSelectedProject((current) =>
+        current && !loadedProjects.some((project) => project.id === current.id) ? null : current,
+      );
     } catch (caught) {
       setPageError(caught instanceof ApiError ? caught.message : caught instanceof Error ? caught.message : "Could not load organizations and projects.");
       setProjectsLoaded(false);
     } finally {
       setLoading(false);
     }
-  }, [request, session, selectedProject, setProjects, setProjectsLoaded, setSelectedProject]);
+  }, [request, session, setProjects, setProjectsLoaded, setSelectedProject]);
 
   useEffect(() => {
     if (!session) {
@@ -131,6 +119,37 @@ export default function ProjectsPage() {
     }
     if (apiStatus === "online" && databaseStatus === "ready") void loadWorkspace();
   }, [session, apiStatus, databaseStatus, loadWorkspace, setProjects, setProjectsLoaded, setSelectedProject]);
+
+  useEffect(() => {
+    if (!session || !projects.length) {
+      setProjectDatabaseStatuses({});
+      return;
+    }
+
+    let cancelled = false;
+    setProjectDatabaseStatuses({});
+
+    const loadDatabaseStatuses = async () => {
+      const entries = await Promise.all(
+        projects.map(async (project) => {
+          try {
+            const status = await request<ProjectDatabaseStatusSummary>(
+              `/organizations/${project.organizationId}/projects/${project.id}/database`,
+            );
+            return [project.id, status] as const;
+          } catch {
+            return [project.id, null] as const;
+          }
+        }),
+      );
+      if (!cancelled) setProjectDatabaseStatuses(Object.fromEntries(entries));
+    };
+
+    void loadDatabaseStatuses();
+    return () => {
+      cancelled = true;
+    };
+  }, [projects, request, session]);
 
   const eligibleOrganizations = useMemo(
     () => organizations.filter((organization) => organization.role === "owner" || organization.role === "admin"),
