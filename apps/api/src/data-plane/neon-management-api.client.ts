@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 const NEON_API_ORIGIN = "https://console.neon.tech/api/v2";
@@ -42,6 +42,7 @@ export interface NeonProjectConnectionOptions {
 
 @Injectable()
 export class NeonManagementApiClient {
+  private readonly logger = new Logger(NeonManagementApiClient.name);
   private readonly apiKey: string | undefined;
   private readonly organizationId: string | undefined;
   private readonly regionId: string | undefined;
@@ -258,27 +259,71 @@ export class NeonManagementApiClient {
     body?: Record<string, unknown>,
   ): Promise<T> {
     this.requireConfiguration();
-    const response = await fetch(`${NEON_API_ORIGIN}${path}`, {
-      method,
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${this.apiKey}`,
-        ...(body ? { "Content-Type": "application/json" } : {}),
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      signal: AbortSignal.timeout(15_000),
-    });
+    const startedAt = Date.now();
+    const safePath = path.split("?")[0];
+    let response: Response;
+    try {
+      response = await fetch(`${NEON_API_ORIGIN}${path}`, {
+        method,
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${this.apiKey}`,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (error) {
+      this.logger.error(JSON.stringify({
+        event: "neon.management_api.request_failed",
+        method,
+        path: safePath,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        durationMs: Date.now() - startedAt,
+      }));
+      throw error;
+    }
 
     if (!response.ok) {
-      // Do not include provider response bodies: they can contain identifiers
-      // or connection material and are not needed to classify the failure.
+      // Never log provider response bodies, request headers, payloads or connection URIs.
+      this.logger.error(JSON.stringify({
+        event: "neon.management_api.response_error",
+        method,
+        path: safePath,
+        statusCode: response.status,
+        durationMs: Date.now() - startedAt,
+      }));
       throw new Error(`Neon Management API request failed with HTTP ${response.status}`);
     }
 
-    if (response.status === 204) return {} as T;
+    if (response.status === 204) {
+      this.logger.log(JSON.stringify({
+        event: "neon.management_api.request_succeeded",
+        method,
+        path: safePath,
+        statusCode: response.status,
+        durationMs: Date.now() - startedAt,
+      }));
+      return {} as T;
+    }
     try {
-      return (await response.json()) as T;
+      const result = (await response.json()) as T;
+      this.logger.log(JSON.stringify({
+        event: "neon.management_api.request_succeeded",
+        method,
+        path: safePath,
+        statusCode: response.status,
+        durationMs: Date.now() - startedAt,
+      }));
+      return result;
     } catch {
+      this.logger.error(JSON.stringify({
+        event: "neon.management_api.invalid_json",
+        method,
+        path: safePath,
+        statusCode: response.status,
+        durationMs: Date.now() - startedAt,
+      }));
       throw new Error("Neon Management API returned an invalid JSON response");
     }
   }
