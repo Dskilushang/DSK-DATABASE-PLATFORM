@@ -70,6 +70,7 @@ export class ProjectDatabaseService {
     category: "operational" | "audit",
     statusCode: number,
     error?: unknown,
+    durationMs = 0,
   ): Promise<void> {
     const errorCode = error instanceof HttpException
       ? `HTTP_${error.getStatus()}`
@@ -82,7 +83,7 @@ export class ProjectDatabaseService {
         level: statusCode >= 500 ? "error" : statusCode >= 400 ? "warning" : "info",
         category, event, method: "POST",
         route: "/v1/organizations/:organizationId/projects/:projectId/database",
-        statusCode, durationMs: 0, errorCode,
+        statusCode, durationMs: Math.max(0, Math.trunc(durationMs)), errorCode,
       });
     } catch {
       this.logger.warn("Persistent database operation log write failed");
@@ -160,6 +161,7 @@ export class ProjectDatabaseService {
     }
     const reference = this.provisioner.getReference(projectId);
     await this.reserveProvisioning(userId, organizationId, reference);
+    const operationStartedAt = Date.now();
     await this.recordDatabaseEvent(userId, organizationId, projectId,
       "database.provisioning.started", "operational", 202);
 
@@ -173,14 +175,14 @@ export class ProjectDatabaseService {
           this.markProjectDatabaseActive(database, database.runtimePassword),
       });
       await this.recordDatabaseEvent(userId, organizationId, projectId,
-        "database.provisioning.completed", "operational", 200);
+        "database.provisioning.completed", "operational", 200, undefined, Date.now() - operationStartedAt);
       await this.recordDatabaseEvent(userId, organizationId, projectId,
         "audit.database.provisioned", "audit", 200);
       return this.credentialsResponse(provisioned);
     } catch (error) {
       const failureStatus = error instanceof HttpException ? error.getStatus() : 503;
       await this.recordDatabaseEvent(userId, organizationId, projectId,
-        "database.provisioning.failed", "operational", failureStatus, error);
+        "database.provisioning.failed", "operational", failureStatus, error, Date.now() - operationStartedAt);
       await this.recordDatabaseEvent(userId, organizationId, projectId,
         "audit.database.provision_failed", "audit", failureStatus, error);
       if (error instanceof ProjectDatabaseProvisioningInProgressError) {
@@ -217,6 +219,7 @@ export class ProjectDatabaseService {
       organizationId,
       reference,
     );
+    const operationStartedAt = Date.now();
     await this.recordDatabaseEvent(userId, organizationId, projectId,
       "database.deletion.started", "operational", 202);
 
@@ -228,7 +231,7 @@ export class ProjectDatabaseService {
         `Project database deletion failed for project ${projectId}`,
       );
       await this.recordDatabaseEvent(userId, organizationId, projectId,
-        "database.deletion.failed", "operational", 503, error);
+        "database.deletion.failed", "operational", 503, error, Date.now() - operationStartedAt);
       await this.recordDatabaseEvent(userId, organizationId, projectId,
         "audit.database.deletion_failed", "audit", 503, error);
       throw new ServiceUnavailableException(
@@ -278,7 +281,7 @@ export class ProjectDatabaseService {
     }
 
     await this.recordDatabaseEvent(userId, organizationId, projectId,
-      "database.deletion.completed", "operational", 200);
+      "database.deletion.completed", "operational", 200, undefined, Date.now() - operationStartedAt);
     await this.recordDatabaseEvent(userId, organizationId, projectId,
       "audit.database.deleted", "audit", 200);
     return { projectId: reference.projectId, deleted: true, projectStatus: "pending" };
@@ -301,6 +304,7 @@ export class ProjectDatabaseService {
     }
     const reference = await this.getStoredReference(projectId);
     await this.reserveCredentialRotation(userId, organizationId, reference);
+    const operationStartedAt = Date.now();
     await this.recordDatabaseEvent(userId, organizationId, projectId,
       "database.credentials_rotation.started", "operational", 202);
 
@@ -321,14 +325,14 @@ export class ProjectDatabaseService {
         },
       );
       await this.recordDatabaseEvent(userId, organizationId, projectId,
-        "database.credentials_rotation.completed", "operational", 200);
+        "database.credentials_rotation.completed", "operational", 200, undefined, Date.now() - operationStartedAt);
       await this.recordDatabaseEvent(userId, organizationId, projectId,
         "audit.database.credentials_rotated", "audit", 200);
       return this.credentialsResponse(provisioned);
     } catch (error) {
       const failureStatus = error instanceof HttpException ? error.getStatus() : 503;
       await this.recordDatabaseEvent(userId, organizationId, projectId,
-        "database.credentials_rotation.failed", "operational", failureStatus, error);
+        "database.credentials_rotation.failed", "operational", failureStatus, error, Date.now() - operationStartedAt);
       await this.recordDatabaseEvent(userId, organizationId, projectId,
         "audit.database.credentials_rotation_failed", "audit", failureStatus, error);
       const recoverStatus = credentialPersistenceFailed

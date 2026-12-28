@@ -2,7 +2,6 @@ import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuthModule } from "../auth/auth.module";
 import { DatabaseModule } from "../database/database.module";
-import { PlatformLogsModule } from "../platform-logs/platform-logs.module";
 import { ProjectDatabaseController } from "./project-database.controller";
 import { ProjectDatabaseGatewayController } from "./project-database-gateway.controller";
 import { ProjectDatabaseGatewayService } from "./project-database-gateway.service";
@@ -14,7 +13,7 @@ import { NeonProjectProvisioner } from "./neon-project-provisioner";
 import { PROJECT_DATABASE_PROVISIONER } from "./project-database.types";
 
 @Module({
-  imports: [AuthModule, DatabaseModule, PlatformLogsModule],
+  imports: [AuthModule, DatabaseModule],
   controllers: [ProjectDatabaseController, ProjectDatabaseGatewayController],
   providers: [
     ProjectDatabaseService,

@@ -16,7 +16,7 @@ export class PlatformLogsController {
     @Query("category") category?: string,
   ) {
     const safeLevel = ["info", "warning", "error"].includes(level ?? "") ? level as PlatformLogLevel : undefined;
-    const safeCategory = ["technical", "audit", "operational"].includes(category ?? "") ? category as PlatformLogCategory : undefined;
+    const safeCategory = ["technical", "audit"].includes(category ?? "") ? category as PlatformLogCategory : undefined;
     return this.logs.listForActor(request.dskPrincipal.id, {
       limit: Math.min(200, Math.max(1, limit)), level: safeLevel, category: safeCategory,
     });

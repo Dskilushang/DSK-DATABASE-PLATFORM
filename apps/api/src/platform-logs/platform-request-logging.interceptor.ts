@@ -24,7 +24,7 @@ export class PlatformRequestLoggingInterceptor implements NestInterceptor {
 
     const record = (statusCode: number) => {
       const level: PlatformLogLevel = statusCode >= 500 ? "error" : statusCode >= 400 ? "warning" : "info";
-      const category = "technical";
+      const category = ["GET", "HEAD", "OPTIONS"].includes(method) ? "technical" : "audit";
       void this.logs.record({
         actorId: request.dskPrincipal.id, level, category,
         event: statusCode >= 400 ? "http.request.failed" : "http.request.completed",

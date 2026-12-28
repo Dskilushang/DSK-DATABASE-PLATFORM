@@ -13,5 +13,6 @@ import { PlatformRequestLoggingInterceptor } from "./platform-request-logging.in
     PlatformLogsService,
     { provide: APP_INTERCEPTOR, useClass: PlatformRequestLoggingInterceptor },
   ],
+  exports: [PlatformLogsService],
 })
 export class PlatformLogsModule {}

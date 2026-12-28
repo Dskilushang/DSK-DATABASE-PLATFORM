@@ -175,15 +175,13 @@ function createHarness(initial: Partial<MutableDatabaseState> = {}) {
       authenticationTag: Buffer.alloc(16, 2),
     })),
   };
-  const platformLogsMock = { record: jest.fn().mockResolvedValue(undefined) };
   const service = new ProjectDatabaseService(
     database,
     provisionerMock as unknown as PostgresProjectProvisioner,
     credentialVaultMock as never,
-    platformLogsMock as never,
   );
 
-  return { database, platformLogsMock, provisionerMock, credentialVaultMock, query, service, state };
+  return { database, provisionerMock, credentialVaultMock, query, service, state };
 }
 
 describe("ProjectDatabaseService", () => {

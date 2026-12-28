@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 
 export type PlatformLogLevel = "info" | "warning" | "error";
-export type PlatformLogCategory = "technical" | "audit" | "operational";
+export type PlatformLogCategory = "technical" | "audit";
 
 @Injectable()
 export class PlatformLogsService {
@@ -11,14 +11,12 @@ export class PlatformLogsService {
   async record(input: {
     actorId: string | null; level: PlatformLogLevel; category: PlatformLogCategory;
     event: string; method: string; route: string; statusCode: number; durationMs: number;
-    organizationId?: string | null; projectId?: string | null; errorCode?: string | null;
   }): Promise<void> {
     await this.database.transaction(async (client) => {
       await client.query(
-        "INSERT INTO public.dsk_platform_logs (actor_id, organization_id, project_id, level, category, event, method, route, status_code, duration_ms, error_code) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-        [input.actorId, input.organizationId ?? null, input.projectId ?? null, input.level,
-          input.category, input.event.slice(0, 120), input.method, input.route.slice(0, 240),
-          input.statusCode, Math.max(0, Math.trunc(input.durationMs)), input.errorCode?.slice(0, 80) ?? null],
+        "INSERT INTO public.dsk_platform_logs (actor_id, level, category, event, method, route, status_code, duration_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        [input.actorId, input.level, input.category, input.event.slice(0, 120), input.method,
+          input.route.slice(0, 240), input.statusCode, Math.max(0, Math.trunc(input.durationMs))],
       );
     });
   }
@@ -31,7 +29,7 @@ export class PlatformLogsService {
       if (filters.category) { values.push(filters.category); conditions.push("category = $" + values.length); }
       values.push(filters.limit);
       const result = await client.query(
-        'SELECT id::text, organization_id::text AS "organizationId", project_id::text AS "projectId", level, category, event, method, route, status_code AS "statusCode", duration_ms AS "durationMs", error_code AS "errorCode", created_at AS "createdAt" FROM public.dsk_platform_logs WHERE ' +
+        'SELECT id::text, level, category, event, method, route, status_code AS "statusCode", duration_ms AS "durationMs", created_at AS "createdAt" FROM public.dsk_platform_logs WHERE ' +
           conditions.join(" AND ") + " ORDER BY created_at DESC, id DESC LIMIT $" + values.length,
         values,
       );

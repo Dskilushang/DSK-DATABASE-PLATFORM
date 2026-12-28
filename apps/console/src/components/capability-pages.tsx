@@ -598,8 +598,9 @@ export function SettingsPage() {
 export function MonitoringPage() {
   const { apiStatus, databaseStatus, session, request } = useWorkspace();
   const [logs, setLogs] = useState<Array<{
-    id: string; level: "info" | "warning" | "error"; category: "technical" | "audit";
-    event: string; method: string; route: string; statusCode: number; durationMs: number; createdAt: string;
+    id: string; level: "info" | "warning" | "error"; category: "technical" | "audit" | "operational";
+    event: string; method: string; route: string; statusCode: number; durationMs: number;
+    organizationId?: string | null; projectId?: string | null; errorCode?: string | null; createdAt: string;
   }>>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [logsError, setLogsError] = useState<string | null>(null);
@@ -697,7 +698,7 @@ export function MonitoringPage() {
             <label className="field-label">Type
               <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
                 <option value="all">Tous</option><option value="technical">Technique</option>
-                <option value="audit">Audit / action</option>
+                <option value="operational">Opérationnel</option><option value="audit">Audit</option>
               </select>
             </label>
           </div>
@@ -712,8 +713,8 @@ export function MonitoringPage() {
                   <span className="project-symbol"><Icon name={log.level === "error" ? "alert" : log.level === "warning" ? "alert" : "activity"} size={17} /></span>
                   <div className="project-main-info">
                     <strong>{log.event}</strong>
-                    <span className="project-slug">{new Date(log.createdAt).toLocaleString()} · {log.category === "audit" ? "Audit" : "Technique"} · {log.method} {log.route}</span>
-                    <span className="project-slug">HTTP {log.statusCode} · {log.durationMs} ms</span>
+                    <span className="project-slug">{new Date(log.createdAt).toLocaleString()} · {log.category === "audit" ? "Audit" : log.category === "operational" ? "Opérationnel" : "Technique"} · {log.method} {log.route}</span>
+                    <span className="project-slug">HTTP {log.statusCode} · {log.durationMs} ms{log.errorCode ? " · " + log.errorCode : ""}</span>
                   </div>
                   <StatusBadge tone={log.level === "error" ? "danger" : log.level === "warning" ? "warning" : "success"}>{log.level}</StatusBadge>
                   <Button variant="secondary" icon="file" onClick={() => void copyLog(log)}>Copier</Button>
