@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
+import { PlatformLogsService } from "../platform-logs/platform-logs.service";
 import type {
   OrganizationRole,
   ProjectRole,
@@ -58,7 +59,35 @@ export class ProjectDatabaseService {
     @Inject(PROJECT_DATABASE_PROVISIONER)
     private readonly provisioner: ProjectDatabaseProvisioner,
     private readonly credentialVault: ProjectDatabaseCredentialVault,
+    private readonly platformLogs: PlatformLogsService,
   ) {}
+
+  private async recordDatabaseEvent(
+    actorId: string,
+    organizationId: string,
+    projectId: string,
+    event: string,
+    category: "operational" | "audit",
+    statusCode: number,
+    error?: unknown,
+  ): Promise<void> {
+    const errorCode = error instanceof HttpException
+      ? `HTTP_${error.getStatus()}`
+      : error instanceof Error
+        ? error.name.slice(0, 80)
+        : error ? "UnknownError" : null;
+    try {
+      await this.platformLogs.record({
+        actorId, organizationId, projectId,
+        level: statusCode >= 500 ? "error" : statusCode >= 400 ? "warning" : "info",
+        category, event, method: "POST",
+        route: "/v1/organizations/:organizationId/projects/:projectId/database",
+        statusCode, durationMs: 0, errorCode,
+      });
+    } catch {
+      this.logger.warn("Persistent database operation log write failed");
+    }
+  }
 
   async getProjectDatabaseStatus(
     userId: string,
@@ -131,6 +160,8 @@ export class ProjectDatabaseService {
     }
     const reference = this.provisioner.getReference(projectId);
     await this.reserveProvisioning(userId, organizationId, reference);
+    await this.recordDatabaseEvent(userId, organizationId, projectId,
+      "database.provisioning.started", "operational", 202);
 
     try {
       const provisioned = await this.provisioner.provision(reference, {
@@ -141,8 +172,17 @@ export class ProjectDatabaseService {
         afterProvision: (database) =>
           this.markProjectDatabaseActive(database, database.runtimePassword),
       });
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "database.provisioning.completed", "operational", 200);
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "audit.database.provisioned", "audit", 200);
       return this.credentialsResponse(provisioned);
     } catch (error) {
+      const failureStatus = error instanceof HttpException ? error.getStatus() : 503;
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "database.provisioning.failed", "operational", failureStatus, error);
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "audit.database.provision_failed", "audit", failureStatus, error);
       if (error instanceof ProjectDatabaseProvisioningInProgressError) {
         throw new ConflictException(
           "Project database provisioning is already in progress",
@@ -177,6 +217,8 @@ export class ProjectDatabaseService {
       organizationId,
       reference,
     );
+    await this.recordDatabaseEvent(userId, organizationId, projectId,
+      "database.deletion.started", "operational", 202);
 
     try {
       await this.provisioner.destroy(reference);
@@ -185,6 +227,10 @@ export class ProjectDatabaseService {
       this.logger.error(
         `Project database deletion failed for project ${projectId}`,
       );
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "database.deletion.failed", "operational", 503, error);
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "audit.database.deletion_failed", "audit", 503, error);
       throw new ServiceUnavailableException(
         "The project database could not be deleted and remains blocked from gateway access",
         { cause: error },
@@ -231,6 +277,10 @@ export class ProjectDatabaseService {
       );
     }
 
+    await this.recordDatabaseEvent(userId, organizationId, projectId,
+      "database.deletion.completed", "operational", 200);
+    await this.recordDatabaseEvent(userId, organizationId, projectId,
+      "audit.database.deleted", "audit", 200);
     return { projectId: reference.projectId, deleted: true, projectStatus: "pending" };
   }
 
@@ -251,6 +301,8 @@ export class ProjectDatabaseService {
     }
     const reference = await this.getStoredReference(projectId);
     await this.reserveCredentialRotation(userId, organizationId, reference);
+    await this.recordDatabaseEvent(userId, organizationId, projectId,
+      "database.credentials_rotation.started", "operational", 202);
 
     let credentialPersistenceFailed = false;
     try {
@@ -268,8 +320,17 @@ export class ProjectDatabaseService {
           }
         },
       );
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "database.credentials_rotation.completed", "operational", 200);
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "audit.database.credentials_rotated", "audit", 200);
       return this.credentialsResponse(provisioned);
     } catch (error) {
+      const failureStatus = error instanceof HttpException ? error.getStatus() : 503;
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "database.credentials_rotation.failed", "operational", failureStatus, error);
+      await this.recordDatabaseEvent(userId, organizationId, projectId,
+        "audit.database.credentials_rotation_failed", "audit", failureStatus, error);
       const recoverStatus = credentialPersistenceFailed
         ? this.markCredentialRotationFailed(reference)
         : this.resetCredentialRotation(reference);
