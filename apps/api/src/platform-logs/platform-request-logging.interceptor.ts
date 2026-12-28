@@ -18,8 +18,8 @@ export class PlatformRequestLoggingInterceptor implements NestInterceptor {
     const method = request.method.toUpperCase();
     const routePath = typeof request.route?.path === "string"
       ? String(request.baseUrl ?? "") + String(request.route.path)
-      : (request.path ?? "/").split("?")[0];
-    const route = routePath.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id").slice(0, 240) || "/";
+      : ((request.path ?? "/").split("?")[0] ?? "/");
+    const route = (routePath ?? "/").replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id").slice(0, 240) || "/";
     if (route.includes("/monitoring/logs")) return next.handle();
 
     const record = (statusCode: number) => {

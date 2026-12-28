@@ -21,7 +21,7 @@ export class PlatformLogsService {
     });
   }
 
-  async listForActor(actorId: string, filters: { limit: number; level?: PlatformLogLevel; category?: PlatformLogCategory }) {
+  async listForActor(actorId: string, filters: { limit: number; level?: PlatformLogLevel | undefined; category?: PlatformLogCategory | undefined }) {
     return this.database.transaction(async (client) => {
       const values: Array<string | number> = [actorId];
       const conditions = ["actor_id = $1"];
