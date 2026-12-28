@@ -417,7 +417,7 @@ export default function ProjectsPage() {
           <>
           {projectDatabaseStatusErrors[selectedProject.id] ? (
             <Notice tone="danger" title="Impossible de vérifier le statut de la base">
-              {projectDatabaseStatusErrors[selectedProject.id]} Le bouton de création reste bloqué pour éviter de lancer un provisionnement sans connaître l'état réel de la ressource.
+              {projectDatabaseStatusErrors[selectedProject.id]} Le bouton de création reste bloqué pour éviter de lancer un provisionnement sans connaître l&apos;état réel de la ressource.
             </Notice>
           ) : null}
           <div className="project-detail-grid">
