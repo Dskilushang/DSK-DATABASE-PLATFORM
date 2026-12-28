@@ -596,29 +596,137 @@ export function SettingsPage() {
 }
 
 export function MonitoringPage() {
-  const { apiStatus, databaseStatus } = useWorkspace();
+  const { apiStatus, databaseStatus, session, request } = useWorkspace();
+  const [logs, setLogs] = useState<Array<{
+    id: string; level: "info" | "warning" | "error"; category: "technical" | "audit";
+    event: string; method: string; route: string; statusCode: number; durationMs: number; createdAt: string;
+  }>>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [levelFilter, setLevelFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const apiTone = apiStatus === "online" ? "success" : apiStatus === "checking" ? "warning" : "danger";
   const databaseTone = databaseStatus === "ready" ? "success" : databaseStatus === "checking" ? "warning" : "danger";
+
+  const refreshLogs = useCallback(async () => {
+    if (!session) {
+      setLogs([]);
+      setLogsError("Connecte-toi pour consulter les journaux de ton compte.");
+      return;
+    }
+    setLoadingLogs(true);
+    setLogsError(null);
+    try {
+      const result = await request<{ items: typeof logs; count: number }>("/monitoring/logs?limit=200");
+      setLogs(result.items);
+    } catch (error) {
+      setLogsError(error instanceof Error ? error.message : "Impossible de charger les journaux.");
+    } finally {
+      setLoadingLogs(false);
+    }
+  }, [request, session]);
+
+  useEffect(() => { void refreshLogs(); }, [refreshLogs]);
+
+  const visibleLogs = logs.filter((log) =>
+    (levelFilter === "all" || log.level === levelFilter) &&
+    (categoryFilter === "all" || log.category === categoryFilter),
+  );
+  const formatLog = (log: (typeof logs)[number]) =>
+    new Date(log.createdAt).toISOString() + " | " + log.level.toUpperCase() + " | " +
+    log.category.toUpperCase() + " | " + log.event + " | " + log.method + " " + log.route +
+    " | HTTP " + log.statusCode + " | " + log.durationMs + " ms;
+
+  const copyReport = async () => {
+    const report = [
+      "DSK DATABASE PLATFORM — JOURNAL DE SURVEILLANCE",
+      "Généré le : " + new Date().toISOString(),
+      "Événements affichés : " + visibleLogs.length,
+      "",
+      ...visibleLogs.map(formatLog),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopyNotice("Rapport copié dans le presse-papiers.");
+    } catch {
+      setCopyNotice("Copie impossible dans ce navigateur. Vérifie l’autorisation du presse-papiers.");
+    }
+  };
+
+  const copyLog = async (log: (typeof logs)[number]) => {
+    try {
+      await navigator.clipboard.writeText(formatLog(log));
+      setCopyNotice("Événement copié.");
+    } catch {
+      setCopyNotice("Copie impossible dans ce navigateur.");
+    }
+  };
+
   return (
     <>
-      <PageHeading eyebrow="OPERATIONS / HEALTH" title="Monitoring" description="Live health probes are displayed when reachable. Logs, audit events and metrics are not generated as placeholders." action={<Button variant="secondary" icon="activity" disabled title="Metrics API is not connected">Refresh metrics</Button>} />
+      <PageHeading
+        eyebrow="OPERATIONS / HEALTH"
+        title="Surveillance"
+        description="État des services et journal durable des requêtes et actions effectuées avec ton compte DSK."
+        action={<div className="button-row">
+          <Button variant="secondary" icon="activity" disabled={loadingLogs} onClick={() => void refreshLogs()}>
+            {loadingLogs ? "Actualisation…" : "Actualiser"}
+          </Button>
+          <Button variant="primary" icon="copy" disabled={!visibleLogs.length} onClick={() => void copyReport()}>
+            Copier le rapport
+          </Button>
+        </div>}
+      />
       <div className="feature-grid-two monitoring-grid">
-        <Panel title="Service diagnostics" subtitle="Liveness/readiness checks via the same-origin API proxy.">
+        <Panel title="Diagnostic des services" subtitle="Contrôles de disponibilité en direct.">
           <div className="health-list monitoring-health">
-            <HealthRow label="API process" value={apiStatus === "online" ? "Operational" : apiStatus === "checking" ? "Checking" : "Unavailable"} tone={apiTone} detail="GET /v1/health" />
-            <HealthRow label="Control-plane PostgreSQL" value={databaseStatus === "ready" ? "Ready" : databaseStatus === "checking" ? "Checking" : "Unavailable"} tone={databaseTone} detail="GET /v1/health/ready" />
-            <HealthRow label="Audit stream" value="Not connected" tone="neutral" detail="No audit endpoint" />
-            <HealthRow label="Project data plane" value="Not exposed" tone="neutral" detail="No cluster diagnostics endpoint" />
+            <HealthRow label="Processus API" value={apiStatus === "online" ? "Opérationnel" : apiStatus === "checking" ? "Vérification" : "Indisponible"} tone={apiTone} detail="GET /v1/health" />
+            <HealthRow label="PostgreSQL de contrôle" value={databaseStatus === "ready" ? "Prêt" : databaseStatus === "checking" ? "Vérification" : "Indisponible"} tone={databaseTone} detail="GET /v1/health/ready" />
+            <HealthRow label="Journal persistant" value={session ? "Connecté" : "Connexion requise"} tone={session ? "success" : "warning"} detail="GET /v1/monitoring/logs" />
           </div>
         </Panel>
-        <Panel title="Logs & audit" subtitle="Server logs are not forwarded to the browser.">
-          <EmptyState icon="file" title="No log source connected" description="Operational logs and audit records require authenticated, server-side endpoints before they can be displayed." />
+        <Panel title="Journal des événements" subtitle="Événements conservés dans PostgreSQL de contrôle et limités à ton compte DSK.">
+          <div className="button-row">
+            <label className="field-label">Niveau
+              <select value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}>
+                <option value="all">Tous</option><option value="info">Information</option>
+                <option value="warning">Avertissement</option><option value="error">Erreur</option>
+              </select>
+            </label>
+            <label className="field-label">Type
+              <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                <option value="all">Tous</option><option value="technical">Technique</option>
+                <option value="audit">Audit / action</option>
+              </select>
+            </label>
+          </div>
+          {logsError ? <Notice tone="danger" title="Chargement des journaux impossible">{logsError}</Notice> : null}
+          {copyNotice ? <p className="panel-note" role="status">{copyNotice}</p> : null}
+          {loadingLogs ? (
+            <div className="skeleton-list" aria-label="Chargement des journaux"><span /><span /><span /></div>
+          ) : visibleLogs.length ? (
+            <div className="project-list">
+              {visibleLogs.map((log) => (
+                <article className="project-row" key={log.id}>
+                  <span className="project-symbol"><Icon name={log.level === "error" ? "alert" : log.level === "warning" ? "alert-circle" : "activity"} size={17} /></span>
+                  <div className="project-main-info">
+                    <strong>{log.event}</strong>
+                    <span className="project-slug">{new Date(log.createdAt).toLocaleString()} · {log.category === "audit" ? "Audit" : "Technique"} · {log.method} {log.route}</span>
+                    <span className="project-slug">HTTP {log.statusCode} · {log.durationMs} ms</span>
+                  </div>
+                  <StatusBadge tone={log.level === "error" ? "danger" : log.level === "warning" ? "warning" : "success"}>{log.level}</StatusBadge>
+                  <Button variant="secondary" icon="copy" onClick={() => void copyLog(log)}>Copier</Button>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="file" title={logs.length ? "Aucun événement pour ces filtres" : "Aucun événement enregistré"} description={logs.length ? "Modifie les filtres pour afficher d’autres événements." : "Les requêtes et actions de ton compte apparaîtront ici après leur enregistrement."} />
+          )}
+          <p className="panel-note">Aucun mot de passe, jeton, en-tête, corps de requête ou URL de connexion PostgreSQL n’est journalisé. Le rapport est copié, aucun fichier n’est exporté.</p>
         </Panel>
       </div>
-      <Panel title="Alerts" subtitle="No alert feed is configured.">
-        <div className="alert-empty"><span className="empty-icon"><Icon name="alert" size={19} /></span><div><strong>No alert feed connected</strong><small>Silence is not reported as zero alerts; the alert service is unavailable to this console.</small></div><StatusBadge tone="warning">No source</StatusBadge></div>
-      </Panel>
-      <SectionTitle title="Operational boundaries" detail="No credentials, SQL, or customer data are included in these diagnostics." />
+      <SectionTitle title="Périmètre de surveillance" detail="Les événements affichés correspondent à l’activité authentifiée de ton compte. Les métriques avancées, alertes automatiques et diagnostics des bases clientes restent à connecter." />
     </>
   );
 }
