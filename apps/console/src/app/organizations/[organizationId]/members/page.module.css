@@ -1,0 +1,369 @@
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin-bottom: 17px;
+}
+
+.summaryCard {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(22, 28, 36, .96), rgba(20, 26, 34, .97));
+}
+
+.summaryLabel {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.summaryCard strong {
+  color: var(--text);
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -.045em;
+  line-height: 1.2;
+}
+
+.summaryHint {
+  color: var(--quiet);
+  font-size: 10px;
+}
+
+.directoryPanel {
+  overflow: hidden;
+}
+
+.loadingLabel,
+.resultCount {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.directoryToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.searchField {
+  display: flex;
+  width: min(100%, 390px);
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121820;
+  color: var(--quiet);
+}
+
+.searchField:focus-within {
+  border-color: rgba(66, 214, 197, .65);
+  box-shadow: 0 0 0 3px rgba(66, 214, 197, .08);
+}
+
+.searchField input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.searchField input::placeholder {
+  color: #718095;
+}
+
+.searchField input:disabled {
+  cursor: not-allowed;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.memberList {
+  width: 100%;
+  border-top: 1px solid var(--line-soft);
+}
+
+.memberHeader,
+.memberRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 120px;
+  align-items: center;
+  gap: 16px;
+}
+
+.memberHeader {
+  min-height: 37px;
+  padding: 0 11px;
+  color: #718095;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.memberRow {
+  min-height: 67px;
+  padding: 9px 11px;
+  border-top: 1px solid var(--line-soft);
+  transition: background .15s ease;
+}
+
+.memberRow:hover {
+  background: rgba(255, 255, 255, .018);
+}
+
+.memberIdentity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.memberAvatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border: 1px solid rgba(66, 214, 197, .22);
+  border-radius: 10px;
+  background: rgba(66, 214, 197, .08);
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.memberText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.memberText strong {
+  overflow: hidden;
+  color: #E1E7ED;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memberText small {
+  color: var(--quiet);
+  font-size: 9px;
+}
+
+.rolePill {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #C2CCD7;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.role_owner {
+  border-color: rgba(255, 194, 71, .22);
+  background: rgba(255, 194, 71, .08);
+  color: #FFD77E;
+}
+
+.role_admin {
+  border-color: rgba(134, 167, 255, .22);
+  background: rgba(134, 167, 255, .08);
+  color: #B5C7FF;
+}
+
+.role_member {
+  border-color: rgba(66, 214, 197, .2);
+  background: rgba(66, 214, 197, .07);
+  color: #8BE6DB;
+}
+
+.memberDate {
+  color: #A5B1BF;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.loadingRows {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.loadingRows span {
+  display: block;
+  height: 52px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #18212B, #202B38, #18212B);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+
+.directoryFootnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line-soft);
+  color: #8190A1;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.directoryFootnote svg {
+  flex: 0 0 auto;
+  color: var(--teal);
+}
+
+.capabilityNote {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 15px;
+  padding: 15px 17px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(22, 28, 36, .62);
+}
+
+.capabilityNote strong {
+  color: #DDE5EC;
+  font-size: 11px;
+}
+
+.capabilityNote p {
+  max-width: 760px;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .summaryGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .summaryCard {
+    padding: 12px 10px;
+  }
+
+  .summaryLabel {
+    font-size: 9px;
+  }
+
+  .summaryCard strong {
+    font-size: 23px;
+  }
+
+  .summaryHint {
+    font-size: 8px;
+  }
+
+  .memberHeader {
+    display: none;
+  }
+
+  .memberRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 12px;
+    padding: 12px 8px;
+  }
+
+  .memberIdentity {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .memberRole {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .memberDate {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    font-size: 9px;
+  }
+
+  .directoryToolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .searchField {
+    width: 100%;
+  }
+
+  .capabilityNote {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 390px) {
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .summaryCard {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+
+  .summaryCard strong {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .summaryHint {
+    grid-column: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingRows span {
+    animation: none;
+  }
+
+  .memberRow {
+    transition: none;
+  }
+}

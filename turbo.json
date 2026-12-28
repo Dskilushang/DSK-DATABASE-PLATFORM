@@ -1,0 +1,28 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**"] },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "API_PORT",
+        "CORS_ORIGIN",
+        "DATABASE_URL",
+        "SUPABASE_URL",
+        "SUPABASE_ANON_KEY",
+        "PLATFORM_OWNER_BOOTSTRAP_SECRET",
+        "SL_API_KEY",
+        "SL_FROM",
+        "DATA_PLANE_ADMIN_DATABASE_URL",
+        "DATA_PLANE_CLUSTER_ID",
+        "DATA_PLANE_CREDENTIALS_KEY",
+        "DATA_PLANE_DAILY_QUERY_LIMIT",
+        "DSK_API_PROXY_ORIGIN"
+      ]
+    },
+    "lint": { "dependsOn": ["^lint"] },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": { "dependsOn": ["^test"] }
+  }
+}
