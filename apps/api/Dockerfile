@@ -18,4 +18,4 @@ ENV NODE_ENV=production
 WORKDIR /workspace/apps/api
 
 EXPOSE 4000
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "export MIGRATION_DATABASE_URL=\"${MIGRATION_DATABASE_URL:-${DATABASE_URL:-}}\" && pnpm db:migrate && exec node dist/main.js"]
