@@ -67,6 +67,7 @@ export default function ProjectsPage() {
   const [organizationForProject, setOrganizationForProject] = useState("");
   const [saving, setSaving] = useState(false);
   const [projectDatabaseStatuses, setProjectDatabaseStatuses] = useState<Record<string, ProjectDatabaseStatusSummary | null>>({});
+  const [projectDatabaseStatusErrors, setProjectDatabaseStatusErrors] = useState<Record<string, string>>({});
   const [provisioningProjectId, setProvisioningProjectId] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
@@ -123,11 +124,13 @@ export default function ProjectsPage() {
   useEffect(() => {
     if (!session || !projects.length) {
       setProjectDatabaseStatuses({});
+      setProjectDatabaseStatusErrors({});
       return;
     }
 
     let cancelled = false;
     setProjectDatabaseStatuses({});
+    setProjectDatabaseStatusErrors({});
 
     const loadDatabaseStatuses = async () => {
       const entries = await Promise.all(
@@ -136,13 +139,30 @@ export default function ProjectsPage() {
             const status = await request<ProjectDatabaseStatusSummary>(
               `/organizations/${project.organizationId}/projects/${project.id}/database`,
             );
-            return [project.id, status] as const;
-          } catch {
-            return [project.id, null] as const;
+            return { projectId: project.id, status, error: null };
+          } catch (caught) {
+            return {
+              projectId: project.id,
+              status: null,
+              error: caught instanceof Error
+                ? caught.message
+                : "Impossible de vérifier le statut de la base de données.",
+            };
           }
         }),
       );
-      if (!cancelled) setProjectDatabaseStatuses(Object.fromEntries(entries));
+      if (!cancelled) {
+        setProjectDatabaseStatuses(
+          Object.fromEntries(entries.map(({ projectId, status }) => [projectId, status])),
+        );
+        setProjectDatabaseStatusErrors(
+          Object.fromEntries(
+            entries
+              .filter((entry) => entry.error)
+              .map(({ projectId, error }) => [projectId, error as string]),
+          ),
+        );
+      }
     };
 
     void loadDatabaseStatuses();
@@ -395,6 +415,11 @@ export default function ProjectsPage() {
       <Panel className="project-capabilities-panel" title="Project details" subtitle="Only fields returned by the current API are shown.">
         {selectedProject ? (
           <>
+          {projectDatabaseStatusErrors[selectedProject.id] ? (
+            <Notice tone="danger" title="Impossible de vérifier le statut de la base">
+              {projectDatabaseStatusErrors[selectedProject.id]} Le bouton de création reste bloqué pour éviter de lancer un provisionnement sans connaître l'état réel de la ressource.
+            </Notice>
+          ) : null}
           <div className="project-detail-grid">
             <div><span>Project</span><strong>{selectedProject.name}</strong></div>
             <div><span>Slug</span><strong className="mono-text">{selectedProject.slug}</strong></div>
