@@ -23,7 +23,6 @@ const applicationTables = [
   "dsk_auth_action_tokens",
   "dsk_auth_rate_limits",
   "dsk_project_query_usage",
-  "dsk_platform_logs",
 ];
 
 if (!connectionString) {

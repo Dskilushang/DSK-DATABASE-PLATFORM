@@ -24,7 +24,6 @@ const requiredTables = [
   "dsk_auth_action_tokens",
   "dsk_auth_rate_limits",
   "dsk_project_query_usage",
-  "dsk_platform_logs",
 ];
 
 if (!connectionString) {
@@ -76,8 +75,8 @@ async function main() {
     );
     assert.equal(
       migrationResult.rows[0].count,
-      7,
-      "Expected control-plane, authentication, SQL gateway, database-provider, and observability migrations to be applied",
+      6,
+      "Expected control-plane, authentication, SQL gateway, and database-provider migrations to be applied",
     );
     const seededPlatformMembers = await client.query(
       "SELECT count(*)::integer AS count FROM public.dsk_platform_members",
@@ -104,9 +103,6 @@ async function main() {
       "No project query usage is pre-created",
     );
 
-    const seededLogs = await client.query("SELECT count(*)::integer AS count FROM public.dsk_platform_logs");
-    assert.equal(seededLogs.rows[0].count, 0, "No platform logs are pre-created");
-
     await client.query("BEGIN");
     transactionOpen = true;
 
@@ -117,13 +113,6 @@ async function main() {
     assert.match(owner.id, /^[0-9a-f-]{36}$/i, "DSK user IDs must be UUIDs");
     assert.equal(owner.status, "active");
     assert.ok(owner.created_at instanceof Date);
-
-    const initialLog = await client.query(
-      "INSERT INTO public.dsk_platform_logs (actor_id, level, category, event, method, route, status_code, duration_ms) VALUES ($1, 'info', 'audit', 'schema.verify', 'POST', '/v1/test', 201, 3) RETURNING actor_id, status_code",
-      [owner.id],
-    );
-    assert.equal(initialLog.rows[0].actor_id, owner.id);
-    assert.equal(initialLog.rows[0].status_code, 201);
 
     const memberResult = await client.query(
       "INSERT INTO public.dsk_users DEFAULT VALUES RETURNING id",

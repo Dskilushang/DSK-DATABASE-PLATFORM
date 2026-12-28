@@ -8,7 +8,6 @@ import { PlatformAdminModule } from "./platform-admin/platform-admin.module";
 import { OrganizationsModule } from "./organizations/organizations.module";
 import { DataPlaneModule } from "./data-plane/data-plane.module";
 import { HealthController } from "./health/health.controller";
-import { PlatformLogsModule } from "./platform-logs/platform-logs.module";
 
 @Module({
   imports: [
@@ -30,7 +29,6 @@ import { PlatformLogsModule } from "./platform-logs/platform-logs.module";
     PlatformAdminModule,
     OrganizationsModule,
     DataPlaneModule,
-    PlatformLogsModule,
   ],
   controllers: [HealthController],
 })

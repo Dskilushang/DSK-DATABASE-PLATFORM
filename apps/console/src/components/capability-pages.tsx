@@ -636,7 +636,7 @@ export function MonitoringPage() {
   const formatLog = (log: (typeof logs)[number]) =>
     new Date(log.createdAt).toISOString() + " | " + log.level.toUpperCase() + " | " +
     log.category.toUpperCase() + " | " + log.event + " | " + log.method + " " + log.route +
-    " | HTTP " + log.statusCode + " | " + log.durationMs + " ms;
+    " | HTTP " + log.statusCode + " | " + log.durationMs + " ms";
 
   const copyReport = async () => {
     const report = [
