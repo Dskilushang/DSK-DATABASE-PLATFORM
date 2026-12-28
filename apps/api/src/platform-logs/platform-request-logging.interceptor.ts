@@ -20,13 +20,13 @@ export class PlatformRequestLoggingInterceptor implements NestInterceptor {
       ? String(request.baseUrl ?? "") + String(request.route.path)
       : ((request.path ?? "/").split("?")[0] ?? "/");
     const route = (routePath ?? "/").replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id").slice(0, 240) || "/";
-    if (route.includes("/monitoring/logs")) return next.handle();
+    if (!request.dskPrincipal?.id || route.includes("/monitoring/logs")) return next.handle();
 
     const record = (statusCode: number) => {
       const level: PlatformLogLevel = statusCode >= 500 ? "error" : statusCode >= 400 ? "warning" : "info";
       const category = ["GET", "HEAD", "OPTIONS"].includes(method) ? "technical" : "audit";
       void this.logs.record({
-        actorId: request.dskPrincipal?.id ?? null, level, category,
+        actorId: request.dskPrincipal.id, level, category,
         event: statusCode >= 400 ? "http.request.failed" : "http.request.completed",
         method, route, statusCode: Math.min(599, Math.max(100, statusCode || 200)),
         durationMs: Date.now() - startedAt,
