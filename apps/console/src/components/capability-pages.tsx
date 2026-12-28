@@ -709,7 +709,7 @@ export function MonitoringPage() {
             <div className="project-list">
               {visibleLogs.map((log) => (
                 <article className="project-row" key={log.id}>
-                  <span className="project-symbol"><Icon name={log.level === "error" ? "alert" : log.level === "warning" ? "alert-circle" : "activity"} size={17} /></span>
+                  <span className="project-symbol"><Icon name={log.level === "error" ? "alert" : log.level === "warning" ? "alert" : "activity"} size={17} /></span>
                   <div className="project-main-info">
                     <strong>{log.event}</strong>
                     <span className="project-slug">{new Date(log.createdAt).toLocaleString()} · {log.category === "audit" ? "Audit" : "Technique"} · {log.method} {log.route}</span>
