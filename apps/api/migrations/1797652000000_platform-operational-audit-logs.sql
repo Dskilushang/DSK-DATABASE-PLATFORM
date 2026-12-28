@@ -15,6 +15,9 @@ CREATE INDEX dsk_platform_logs_project_created_idx
   WHERE project_id IS NOT NULL;
 
 -- Down Migration
+-- Operational events require the expanded category constraint. Remove only
+-- those newly introduced rows before restoring the previous schema contract.
+DELETE FROM public.dsk_platform_logs WHERE category = 'operational';
 DROP INDEX dsk_platform_logs_project_created_idx;
 ALTER TABLE public.dsk_platform_logs
   DROP COLUMN error_code,
