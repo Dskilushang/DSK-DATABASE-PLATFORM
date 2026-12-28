@@ -76,9 +76,17 @@ async function main() {
     );
     assert.equal(
       migrationResult.rows[0].count,
-      7,
-      "Expected control-plane, authentication, SQL gateway, database-provider, and observability migrations to be applied",
+      8,
+      "Expected control-plane, authentication, SQL gateway, database-provider, and monitoring lifecycle migrations to be applied",
     );
+    const monitoringColumns = await client.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'dsk_platform_logs'`,
+    );
+    const monitoringColumnNames = monitoringColumns.rows.map(({ column_name }) => column_name);
+    for (const column of ["organization_id", "project_id", "error_code"]) {
+      assert.ok(monitoringColumnNames.includes(column), `Expected monitoring column ${column}`);
+    }
     const seededPlatformMembers = await client.query(
       "SELECT count(*)::integer AS count FROM public.dsk_platform_members",
     );
