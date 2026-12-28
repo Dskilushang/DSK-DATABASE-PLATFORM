@@ -606,6 +606,7 @@ export function MonitoringPage() {
   const [logsError, setLogsError] = useState<string | null>(null);
   const [levelFilter, setLevelFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [projectFilter, setProjectFilter] = useState("all");
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const apiTone = apiStatus === "online" ? "success" : apiStatus === "checking" ? "warning" : "danger";
   const databaseTone = databaseStatus === "ready" ? "success" : databaseStatus === "checking" ? "warning" : "danger";
@@ -632,12 +633,17 @@ export function MonitoringPage() {
 
   const visibleLogs = logs.filter((log) =>
     (levelFilter === "all" || log.level === levelFilter) &&
-    (categoryFilter === "all" || log.category === categoryFilter),
+    (categoryFilter === "all" || log.category === categoryFilter) &&
+    (projectFilter === "all" || log.projectId === projectFilter),
   );
+  const projectIds = Array.from(new Set(logs.map((log) => log.projectId).filter((id): id is string => Boolean(id))));
   const formatLog = (log: (typeof logs)[number]) =>
     new Date(log.createdAt).toISOString() + " | " + log.level.toUpperCase() + " | " +
     log.category.toUpperCase() + " | " + log.event + " | " + log.method + " " + log.route +
-    " | HTTP " + log.statusCode + " | " + log.durationMs + " ms";
+    " | HTTP " + log.statusCode + " | " + log.durationMs + " ms" +
+    (log.projectId ? " | project " + log.projectId : "") +
+    (log.organizationId ? " | organization " + log.organizationId : "") +
+    (log.errorCode ? " | error " + log.errorCode : "");
 
   const copyReport = async () => {
     const report = [
@@ -699,6 +705,12 @@ export function MonitoringPage() {
               <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
                 <option value="all">Tous</option><option value="technical">Technique</option>
                 <option value="operational">Opérationnel</option><option value="audit">Audit</option>
+              </select>
+            </label>
+            <label className="field-label">Projet
+              <select value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+                <option value="all">Tous les projets</option>
+                {projectIds.map((projectId) => <option key={projectId} value={projectId}>{projectId.slice(0, 8)}</option>)}
               </select>
             </label>
           </div>
