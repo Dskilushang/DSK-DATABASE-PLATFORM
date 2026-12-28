@@ -673,7 +673,7 @@ export function MonitoringPage() {
           <Button variant="secondary" icon="activity" disabled={loadingLogs} onClick={() => void refreshLogs()}>
             {loadingLogs ? "Actualisation…" : "Actualiser"}
           </Button>
-          <Button variant="primary" icon="copy" disabled={!visibleLogs.length} onClick={() => void copyReport()}>
+          <Button variant="primary" icon="file" disabled={!visibleLogs.length} onClick={() => void copyReport()}>
             Copier le rapport
           </Button>
         </div>}
@@ -716,7 +716,7 @@ export function MonitoringPage() {
                     <span className="project-slug">HTTP {log.statusCode} · {log.durationMs} ms</span>
                   </div>
                   <StatusBadge tone={log.level === "error" ? "danger" : log.level === "warning" ? "warning" : "success"}>{log.level}</StatusBadge>
-                  <Button variant="secondary" icon="copy" onClick={() => void copyLog(log)}>Copier</Button>
+                  <Button variant="secondary" icon="file" onClick={() => void copyLog(log)}>Copier</Button>
                 </article>
               ))}
             </div>
