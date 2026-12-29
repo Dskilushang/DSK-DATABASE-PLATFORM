@@ -21,6 +21,24 @@ interface NeonConnectionUriResponse {
   uri?: unknown;
 }
 
+interface NeonApiErrorBody {
+  message?: unknown;
+  code?: unknown;
+  request_id?: unknown;
+}
+
+function safeProviderText(value: unknown, maxLength = 240): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const safe = value
+    .replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi, "[redacted-uri]")
+    .replace(/\bBearer\s+[^\s"'<>]+/gi, "Bearer [redacted]")
+    .replace(/\b(?:napi|sk|pk)_[A-Za-z0-9_-]{8,}\b/g, "[redacted-key]")
+    .replace(/\b(password|passwd|token|secret|authorization)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .replace(/[\r\n\t]+/g, " ")
+    .slice(0, maxLength);
+  return safe || undefined;
+}
+
 export interface NeonCreatedProject {
   projectId: string;
   branchId: string;
@@ -285,12 +303,25 @@ export class NeonManagementApiClient {
     }
 
     if (!response.ok) {
-      // Never log provider response bodies, request headers, payloads or connection URIs.
+      // Keep only Neon’s documented diagnostic fields. Never log raw response bodies,
+      // request headers, payloads, credentials, or connection URIs.
+      let providerError: NeonApiErrorBody = {};
+      try {
+        providerError = await response.clone().json() as NeonApiErrorBody;
+      } catch {
+        providerError = {};
+      }
+      const providerCode = safeProviderText(providerError.code, 80);
+      const providerMessage = safeProviderText(providerError.message);
+      const requestId = safeProviderText(providerError.request_id, 100);
       this.logger.error(JSON.stringify({
         event: "neon.management_api.response_error",
         method,
         path: safePath,
         statusCode: response.status,
+        ...(providerCode ? { providerCode } : {}),
+        ...(providerMessage ? { providerMessage } : {}),
+        ...(requestId ? { requestId } : {}),
         durationMs: Date.now() - startedAt,
       }));
       throw new Error(`Neon Management API request failed with HTTP ${response.status}`);
