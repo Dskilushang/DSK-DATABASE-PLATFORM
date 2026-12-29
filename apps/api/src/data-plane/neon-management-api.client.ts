@@ -39,6 +39,18 @@ function safeProviderText(value: unknown, maxLength = 240): string | undefined {
   return safe || undefined;
 }
 
+export class NeonManagementApiError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly providerCode?: string,
+    readonly providerMessage?: string,
+    readonly requestId?: string,
+  ) {
+    super(`Neon Management API request failed with HTTP ${statusCode}`);
+    this.name = "NeonManagementApiError";
+  }
+}
+
 export interface NeonCreatedProject {
   projectId: string;
   branchId: string;
@@ -324,7 +336,7 @@ export class NeonManagementApiClient {
         ...(requestId ? { requestId } : {}),
         durationMs: Date.now() - startedAt,
       }));
-      throw new Error(`Neon Management API request failed with HTTP ${response.status}`);
+      throw new NeonManagementApiError(response.status, providerCode, providerMessage, requestId);
     }
 
     if (response.status === 204) {
