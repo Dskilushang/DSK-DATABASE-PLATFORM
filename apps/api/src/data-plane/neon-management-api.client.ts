@@ -5,7 +5,6 @@ const NEON_API_ORIGIN = "https://console.neon.tech/api/v2";
 const DEFAULT_POSTGRES_VERSION = 17;
 const MIN_COMPUTE_UNITS = 0.25;
 const MAX_COMPUTE_UNITS = 0.25;
-const COMPUTE_SUSPEND_SECONDS = 300;
 
 interface NeonProjectCreateResponse {
   project?: { id?: unknown };
@@ -116,7 +115,6 @@ export class NeonManagementApiClient {
           default_endpoint_settings: {
             autoscaling_limit_min_cu: MIN_COMPUTE_UNITS,
             autoscaling_limit_max_cu: MAX_COMPUTE_UNITS,
-            suspend_timeout_seconds: COMPUTE_SUSPEND_SECONDS,
           },
           branch: {
             name: "main",
