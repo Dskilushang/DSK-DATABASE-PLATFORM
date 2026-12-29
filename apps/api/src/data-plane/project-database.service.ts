@@ -16,6 +16,7 @@ import type {
   ProjectRole,
   ProjectStatus,
 } from "../organizations/organization.service";
+import { NeonManagementApiError } from "./neon-management-api.client";
 import { PROJECT_DATABASE_PROVISIONER } from "./project-database.types";
 import type { ProjectDatabaseProvisioner } from "./project-database.types";
 import { ProjectDatabaseCredentialVault } from "./project-database-credential-vault";
@@ -72,11 +73,13 @@ export class ProjectDatabaseService {
     error?: unknown,
     durationMs = 0,
   ): Promise<void> {
-    const errorCode = error instanceof HttpException
-      ? `HTTP_${error.getStatus()}`
-      : error instanceof Error
-        ? error.name.slice(0, 80)
-        : error ? "UnknownError" : null;
+    const errorCode = error instanceof NeonManagementApiError
+      ? (error.providerCode ?? `NEON_HTTP_${error.statusCode}`).slice(0, 80)
+      : error instanceof HttpException
+        ? `HTTP_${error.getStatus()}`
+        : error instanceof Error
+          ? error.name.slice(0, 80)
+          : error ? "UnknownError" : null;
     try {
       await this.platformLogs.record({
         actorId, organizationId, projectId,
