@@ -61,6 +61,7 @@ describe("NeonManagementApiClient", () => {
       `Bearer ${CONFIG.NEON_API_KEY}`,
     );
     const body = JSON.parse(String(init?.body));
+    expect(body.project).not.toHaveProperty("default_endpoint_settings.suspend_timeout_seconds");
     expect(body.project).toMatchObject({
       org_id: CONFIG.NEON_ORG_ID,
       region_id: CONFIG.NEON_REGION_ID,
@@ -69,7 +70,6 @@ describe("NeonManagementApiClient", () => {
       default_endpoint_settings: {
         autoscaling_limit_min_cu: 0.25,
         autoscaling_limit_max_cu: 0.25,
-        suspend_timeout_seconds: 300,
       },
       branch: {
         name: "main",
