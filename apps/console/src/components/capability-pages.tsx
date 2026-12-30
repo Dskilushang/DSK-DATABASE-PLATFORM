@@ -13,7 +13,7 @@ import {
   SectionTitle,
   StatusBadge,
 } from "./ui";
-import { useWorkspace } from "./workspace-provider";
+import { useWorkspace, type ProjectSummary } from "./workspace-provider";
 
 function UnavailableNotice({ feature }: { feature: string }) {
   return (
@@ -373,7 +373,16 @@ export function DatabaseExplorerPage() {
 
 
 export function SqlEditorPage() {
-  const { selectedProject, session, request } = useWorkspace();
+  const {
+    selectedProject,
+    session,
+    request,
+    projects,
+    projectsLoaded,
+    setProjects,
+    setProjectsLoaded,
+    setSelectedProject,
+  } = useWorkspace();
   const [query, setQuery] = useState("");
   const [parameterText, setParameterText] = useState("[]");
   const [result, setResult] = useState<{
@@ -390,6 +399,56 @@ export function SqlEditorPage() {
   const [running, setRunning] = useState(false);
   const lineCount = Math.max(8, query.split("\n").length);
   const canRun = Boolean(selectedProject && session && query.trim() && !running);
+
+  useEffect(() => {
+    if (!session || projectsLoaded) return;
+    let cancelled = false;
+
+    const loadProjects = async () => {
+      try {
+        const organizations = await request<Array<{ id: string }>>("/organizations");
+        const groups = await Promise.all(
+          organizations.map(async (organization) => ({
+            projects: await request<ProjectSummary[]>(
+              `/organizations/${organization.id}/projects`,
+            ),
+          })),
+        );
+        const loadedProjects = groups.flatMap((group) => group.projects);
+        if (cancelled) return;
+
+        setProjects(loadedProjects);
+        setProjectsLoaded(true);
+        const savedProjectId = window.localStorage.getItem("dsk.selectedProjectId");
+        const restoredProject = loadedProjects.find((project) => project.id === savedProjectId);
+        if (restoredProject) {
+          setSelectedProject(restoredProject);
+        } else if (loadedProjects.length === 1) {
+          setSelectedProject(loadedProjects[0] ?? null);
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError instanceof Error ? loadError.message : "Could not load your projects.");
+        }
+      }
+    };
+
+    void loadProjects();
+    return () => {
+      cancelled = true;
+    };
+  }, [session, projectsLoaded, request, setProjects, setProjectsLoaded, setSelectedProject]);
+
+  useEffect(() => {
+    if (!session || !projectsLoaded || selectedProject || projects.length === 0) return;
+    const savedProjectId = window.localStorage.getItem("dsk.selectedProjectId");
+    const restoredProject = projects.find((project) => project.id === savedProjectId);
+    if (restoredProject) {
+      setSelectedProject(restoredProject);
+    } else if (projects.length === 1) {
+      setSelectedProject(projects[0] ?? null);
+    }
+  }, [session, projectsLoaded, projects, selectedProject, setSelectedProject]);
 
   const runQuery = async () => {
     if (!selectedProject || !session || !query.trim() || running) return;
@@ -442,7 +501,25 @@ export function SqlEditorPage() {
       <Panel className="sql-workspace-panel">
         <div className="sql-toolbar">
           <div className="sql-target"><span className="sql-target-icon"><Icon name="database" size={16} /></span><span><small>Target</small><strong>{selectedProject?.name ?? "Select a project"}</strong></span><StatusBadge tone={selectedProject?.status === "active" ? "success" : selectedProject ? "warning" : "neutral"}>{selectedProject?.status === "active" ? "Gateway request scoped" : selectedProject?.status ?? "No project"}</StatusBadge></div>
-          <div className="sql-toolbar-actions"><span className="shortcut-hint">Single statement · parameters bound server-side</span><Button variant="secondary" icon="play" disabled={!canRun} onClick={() => void runQuery()}>{running ? "Running…" : "Run query"}</Button></div>
+          <div className="sql-toolbar-actions">
+            {projects.length > 1 ? (
+              <label className="field-label">
+                Project
+                <select
+                  className="input"
+                  value={selectedProject?.id ?? ""}
+                  onChange={(event) => setSelectedProject(projects.find((project) => project.id === event.target.value) ?? null)}
+                >
+                  <option value="">Select a project</option>
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <span className="shortcut-hint">Single statement · parameters bound server-side</span>
+            <Button variant="secondary" icon="play" disabled={!canRun} onClick={() => void runQuery()}>{running ? "Running…" : "Run query"}</Button>
+          </div>
         </div>
         <div className="editor-frame">
           <div className="editor-gutter" aria-hidden="true">{Array.from({ length: lineCount }, (_, index) => <span key={index}>{String(index + 1).padStart(2, "0")}</span>)}</div>
@@ -491,7 +568,9 @@ export function SqlEditorPage() {
                 {result.rowsTruncated ? <p className="panel-note">Response truncated to the gateway&apos;s row/size limit. Narrow the query to retrieve fewer rows.</p> : null}
               </div>
             ) : (
-              <Notice tone="success" title="Statement completed">The PostgreSQL gateway returned {result.rowCount} affected row(s). No result rows were returned.</Notice>
+              <Notice tone="success" title={`Statement ${result.command} completed`}>
+                PostgreSQL confirmed successful execution and reported {result.rowCount} affected row(s). This statement did not return a result set.
+              </Notice>
             )}
           </>
         ) : (
