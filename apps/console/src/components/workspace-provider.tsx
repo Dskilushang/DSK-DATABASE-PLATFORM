@@ -339,6 +339,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSelectedProject(null);
   }, [request]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!session) {
+      window.localStorage.removeItem("dsk.selectedProjectId");
+      return;
+    }
+    if (selectedProject) {
+      window.localStorage.setItem("dsk.selectedProjectId", selectedProject.id);
+    }
+  }, [session, selectedProject]);
+
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       apiStatus,
