@@ -97,9 +97,10 @@ export default function ProjectsPage() {
       setOrganizationForProject((current) =>
         rows.some((organization) => organization.id === current) ? current : rows[0]?.id ?? "",
       );
-      setSelectedProject((current) =>
-        current && !loadedProjects.some((project) => project.id === current.id) ? null : current,
-      );
+      setSelectedProject((current) => {
+        if (!current) return null;
+        return loadedProjects.find((project) => project.id === current.id) ?? null;
+      });
     } catch (caught) {
       setPageError(caught instanceof ApiError ? caught.message : caught instanceof Error ? caught.message : "Could not load organizations and projects.");
       setProjectsLoaded(false);
