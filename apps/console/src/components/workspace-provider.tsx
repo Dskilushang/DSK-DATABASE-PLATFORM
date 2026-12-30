@@ -324,6 +324,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       await request<void>("/auth/logout", { method: "POST" });
     } finally {
+      window.localStorage.removeItem("dsk.selectedProjectId");
       setSession(null);
       setProjects([]);
       setProjectsLoaded(false);
@@ -333,6 +334,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const signOutAll = useCallback(async () => {
     await request<{ revoked: true }>("/auth/logout-all", { method: "POST" });
+    window.localStorage.removeItem("dsk.selectedProjectId");
     setSession(null);
     setProjects([]);
     setProjectsLoaded(false);
@@ -340,14 +342,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [request]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (!session) {
-      window.localStorage.removeItem("dsk.selectedProjectId");
-      return;
-    }
-    if (selectedProject) {
-      window.localStorage.setItem("dsk.selectedProjectId", selectedProject.id);
-    }
+    if (typeof window === "undefined" || !session || !selectedProject) return;
+    window.localStorage.setItem("dsk.selectedProjectId", selectedProject.id);
   }, [session, selectedProject]);
 
   const value = useMemo<WorkspaceContextValue>(
