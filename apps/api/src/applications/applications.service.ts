@@ -10,7 +10,7 @@ import { DatabaseService } from "../database/database.service";
 type AppStatus = "active" | "suspended" | "archived";
 interface AppRow { id: string; slug: string; name: string; status: AppStatus; owner_user_id: string; created_at: Date; }
 interface MemberRow { user_id: string; email: string | null; membership_role: "admin" | "member"; status: "active" | "suspended"; created_at: Date; roles: string[]; }
-interface RoleRow { id: string; slug: string; name: string; description: string | null; is_system: boolean; }
+export interface RoleRow { id: string; slug: string; name: string; description: string | null; is_system: boolean; }
 const DEFAULT_ROLES = [
   { slug: "admin", name: "Administrator", description: "Full application administration" },
   { slug: "moderator", name: "Moderator", description: "Moderate artists and media" },
