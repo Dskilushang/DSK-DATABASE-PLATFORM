@@ -63,7 +63,8 @@ export class ApplicationsService {
         );
         const permissionIds = new Map(permissions.rows.map(p=>[p.slug,p.id]));
         for (const [roleSlug, slugs] of Object.entries(ROLE_PERMISSIONS)) {
-          const roleId = roleIds.get(roleSlug)!;
+          const roleId = roleIds.get(roleSlug);
+          if (!roleId) throw new Error(`Missing default role: ${roleSlug}`);
           for (const permissionSlug of slugs) {
             const permissionId = permissionIds.get(permissionSlug);
             if (!permissionId) throw new Error(`Missing seeded permission: ${permissionSlug}`);
@@ -75,7 +76,7 @@ export class ApplicationsService {
         }
         await c.query(
           `INSERT INTO public.dsk_application_user_roles (application_id,user_id,role_id,assigned_by)
-           VALUES ($1,$2,$3,$2)`,[app.id,actorId,roleIds.get("admin")],
+           VALUES ($1,$2,$3,$2)`,[app.id,actorId,roleIds.get("admin") ?? (() => { throw new Error("Missing admin role"); })()],
         );
         await this.audit(c,app.id,actorId,actorId,"application.created","application",app.id,{slug:app.slug});
         return this.mapApp(app);
