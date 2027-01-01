@@ -150,8 +150,9 @@ export class ApplicationsService {
 
   async addMember(actorId: string, applicationId: string, userId: string, roleSlug: string) {
     return this.db.transaction(async c => {
-      await this.requirePermission(c,applicationId,actorId,"application.members.manage");
+      // Serialize membership mutations before checking privileges to prevent stale authorization.
       const app=await this.application(c,applicationId);
+      await this.requirePermission(c,applicationId,actorId,"application.members.manage");
       if (userId===app.owner_user_id) throw new ForbiddenException("The application owner's role cannot be changed");
       if (roleSlug==="admin" && app.owner_user_id!==actorId) throw new ForbiddenException("Only the application owner can grant the admin role");
       const existing=await c.query<{membership_role:"admin"|"member"}>(
@@ -191,8 +192,9 @@ export class ApplicationsService {
 
   async removeMember(actorId: string, applicationId: string, userId: string) {
     return this.db.transaction(async c => {
-      await this.requirePermission(c,applicationId,actorId,"application.members.manage");
+      // Serialize membership mutations before checking privileges to prevent stale authorization.
       const app=await this.application(c,applicationId);
+      await this.requirePermission(c,applicationId,actorId,"application.members.manage");
       if (app.owner_user_id===userId) throw new ForbiddenException("The application owner cannot be removed");
       const target=await c.query<{membership_role:string}>(
         "SELECT membership_role FROM public.dsk_application_members WHERE application_id=$1 AND user_id=$2 FOR UPDATE",
