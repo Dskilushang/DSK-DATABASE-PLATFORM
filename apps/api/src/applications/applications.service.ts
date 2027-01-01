@@ -155,10 +155,13 @@ export class ApplicationsService {
       await this.requirePermission(c,applicationId,actorId,"application.members.manage");
       if (userId===app.owner_user_id) throw new ForbiddenException("The application owner's role cannot be changed");
       if (roleSlug==="admin" && app.owner_user_id!==actorId) throw new ForbiddenException("Only the application owner can grant the admin role");
-      const existing=await c.query<{membership_role:"admin"|"member"}>(
-        "SELECT membership_role FROM public.dsk_application_members WHERE application_id=$1 AND user_id=$2 FOR UPDATE",
+      const existing=await c.query<{membership_role:"admin"|"member";status:"active"|"suspended"}>(
+        "SELECT membership_role,status FROM public.dsk_application_members WHERE application_id=$1 AND user_id=$2 FOR UPDATE",
         [applicationId,userId],
       );
+      if (existing.rows[0]?.status==="suspended") {
+        throw new ConflictException("Application member is suspended; an explicit reactivation action is required");
+      }
       if (existing.rows[0]?.membership_role==="admin" && app.owner_user_id!==actorId) {
         throw new ForbiddenException("Only the application owner can change an administrator's role");
       }
