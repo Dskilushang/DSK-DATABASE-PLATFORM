@@ -79,8 +79,8 @@ describe("ApplicationsService access control", () => {
   it("prevents changing the application owner's role", async () => {
     const { service, query } = setup();
     query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] });
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] });
 
     await expect(service.addMember(OWNER_ID, APP_ID, OWNER_ID, "user"))
       .rejects.toBeInstanceOf(ForbiddenException);
@@ -102,8 +102,8 @@ describe("ApplicationsService access control", () => {
   it("prevents a delegated administrator from removing another administrator", async () => {
     const { service, query } = setup();
     query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ membership_role: "admin" }] });
 
     await expect(service.removeMember(ADMIN_ID, APP_ID, MEMBER_ID))
