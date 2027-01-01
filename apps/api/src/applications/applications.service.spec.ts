@@ -1,4 +1,4 @@
-import { ForbiddenException } from "@nestjs/common";
+import { ConflictException, ForbiddenException } from "@nestjs/common";
 import { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { ApplicationsService } from "./applications.service";
@@ -50,7 +50,7 @@ describe("ApplicationsService access control", () => {
     query
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ membership_role: "member" }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ membership_role: "member", status: "active" }] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "role-id" }] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [] })
@@ -63,6 +63,18 @@ describe("ApplicationsService access control", () => {
     expect(query.mock.calls[0][0]).toContain("FOR UPDATE");
     expect(query.mock.calls[1][0]).toContain("dsk_application_members");
     expect(query.mock.calls[1][0]).toContain("dsk_application_user_roles");
+  });
+
+  it("does not implicitly reactivate a suspended application member", async () => {
+    const { service, query } = setup();
+    query
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ membership_role: "member", status: "suspended" }] });
+
+    await expect(service.addMember(OWNER_ID, APP_ID, MEMBER_ID, "user"))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it("prevents a non-owner administrator from granting the admin role", async () => {
