@@ -45,11 +45,30 @@ describe("ApplicationsService access control", () => {
       .resolves.toMatchObject({ allowed: false });
   });
 
+  it("locks the application before checking membership-management permission", async () => {
+    const { service, query } = setup();
+    query
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ membership_role: "member" }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: "role-id" }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+
+    await expect(service.addMember(OWNER_ID, APP_ID, MEMBER_ID, "user")).rejects.toBeDefined();
+    expect(query.mock.calls[0][0]).toContain("FOR UPDATE");
+    expect(query.mock.calls[1][0]).toContain("dsk_application_members");
+    expect(query.mock.calls[1][0]).toContain("dsk_application_user_roles");
+  });
+
   it("prevents a non-owner administrator from granting the admin role", async () => {
     const { service, query } = setup();
     query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] });
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] });
 
     await expect(service.addMember(ADMIN_ID, APP_ID, MEMBER_ID, "admin"))
       .rejects.toBeInstanceOf(ForbiddenException);
@@ -70,8 +89,8 @@ describe("ApplicationsService access control", () => {
   it("prevents a delegated administrator from downgrading another administrator", async () => {
     const { service, query } = setup();
     query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ membership_role: "admin" }] });
 
     await expect(service.addMember(ADMIN_ID, APP_ID, MEMBER_ID, "user"))
