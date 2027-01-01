@@ -56,7 +56,9 @@ export class ApplicationsService {
              VALUES ($1,$2,$3,$4,true) RETURNING id::text`,
             [app.id,role.slug,role.name,role.description],
           );
-          roleIds.set(role.slug,result.rows[0].id);
+          const createdRole = result.rows[0];
+          if (!createdRole) throw new Error(`Default role creation returned no row: ${role.slug}`);
+          roleIds.set(role.slug,createdRole.id);
         }
         const permissions = await c.query<{id:string;slug:string}>(
           "SELECT id::text,slug FROM public.dsk_application_permissions",
@@ -189,7 +191,9 @@ export class ApplicationsService {
           "SELECT count(*)::text AS count FROM public.dsk_application_members WHERE application_id=$1 AND status='active' AND membership_role='admin'",
           [applicationId],
         );
-        if (Number(count.rows[0].count)<=1) throw new ConflictException("The last active application administrator cannot be removed");
+        const activeAdminCount = count.rows[0]?.count;
+        if (activeAdminCount === undefined) throw new Error("Administrator count query returned no row");
+        if (Number(activeAdminCount)<=1) throw new ConflictException("The last active application administrator cannot be removed");
       }
       await c.query("DELETE FROM public.dsk_application_members WHERE application_id=$1 AND user_id=$2",[applicationId,userId]);
       await this.audit(c,applicationId,actorId,userId,"member.removed","member",userId,{});
