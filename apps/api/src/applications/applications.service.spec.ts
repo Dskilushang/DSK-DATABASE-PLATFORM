@@ -49,12 +49,11 @@ describe("ApplicationsService access control", () => {
     const { service, query } = setup();
     query
       .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] })
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] });
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: APP_ID, owner_user_id: OWNER_ID }] });
 
     await expect(service.addMember(ADMIN_ID, APP_ID, MEMBER_ID, "admin"))
       .rejects.toBeInstanceOf(ForbiddenException);
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it("prevents changing the application owner's role", async () => {
