@@ -61,7 +61,7 @@ CREATE TABLE public.dsk_application_permissions (
   description text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT dsk_application_permissions_slug_check
-    CHECK (slug ~ '^[a-z][a-z0-9_-]*\\.[a-z][a-z0-9_.-]*$'),
+    CHECK (slug ~ '^[a-z][a-z0-9_-]*[.][a-z][a-z0-9_.-]*$'),
   CONSTRAINT dsk_application_permissions_description_check
     CHECK (char_length(btrim(description)) BETWEEN 3 AND 240)
 );
