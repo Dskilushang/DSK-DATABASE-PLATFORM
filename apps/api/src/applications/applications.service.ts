@@ -152,7 +152,15 @@ export class ApplicationsService {
     return this.db.transaction(async c => {
       await this.requirePermission(c,applicationId,actorId,"application.members.manage");
       const app=await this.application(c,applicationId);
+      if (userId===app.owner_user_id) throw new ForbiddenException("The application owner's role cannot be changed");
       if (roleSlug==="admin" && app.owner_user_id!==actorId) throw new ForbiddenException("Only the application owner can grant the admin role");
+      const existing=await c.query<{membership_role:"admin"|"member"}>(
+        "SELECT membership_role FROM public.dsk_application_members WHERE application_id=$1 AND user_id=$2 FOR UPDATE",
+        [applicationId,userId],
+      );
+      if (existing.rows[0]?.membership_role==="admin" && app.owner_user_id!==actorId) {
+        throw new ForbiddenException("Only the application owner can change an administrator's role");
+      }
       const role=await c.query<{id:string}>(
         "SELECT id::text FROM public.dsk_application_roles WHERE application_id=$1 AND slug=$2",[applicationId,roleSlug],
       );
@@ -161,14 +169,19 @@ export class ApplicationsService {
       if (!user.rowCount) throw new NotFoundException("DSK user not found");
       await c.query(
         `INSERT INTO public.dsk_application_members(application_id,user_id,membership_role)
-         VALUES($1,$2,'member')
-         ON CONFLICT(application_id,user_id) DO UPDATE SET status='active',updated_at=now()`,
+         VALUES($1,$2,$3)
+         ON CONFLICT(application_id,user_id) DO UPDATE
+         SET membership_role=EXCLUDED.membership_role,status='active',updated_at=now()`,
+        [applicationId,userId,roleSlug==="admin"?"admin":"member"],
+      );
+      // A role assignment replaces the member's previous application role.
+      await c.query(
+        "DELETE FROM public.dsk_application_user_roles WHERE application_id=$1 AND user_id=$2",
         [applicationId,userId],
       );
       await c.query(
         `INSERT INTO public.dsk_application_user_roles(application_id,user_id,role_id,assigned_by)
-         VALUES($1,$2,$3,$4)
-         ON CONFLICT(application_id,user_id,role_id) DO UPDATE SET assigned_by=EXCLUDED.assigned_by,assigned_at=now(),expires_at=NULL`,
+         VALUES($1,$2,$3,$4)`,
         [applicationId,userId,role.rows[0].id,actorId],
       );
       await this.audit(c,applicationId,actorId,userId,"member.added","member",userId,{role:roleSlug});
@@ -187,6 +200,7 @@ export class ApplicationsService {
       );
       if (!target.rows[0]) throw new NotFoundException("Application member not found");
       if (target.rows[0].membership_role==="admin") {
+        if (app.owner_user_id!==actorId) throw new ForbiddenException("Only the application owner can remove another administrator");
         const count=await c.query<{count:string}>(
           "SELECT count(*)::text AS count FROM public.dsk_application_members WHERE application_id=$1 AND status='active' AND membership_role='admin'",
           [applicationId],
