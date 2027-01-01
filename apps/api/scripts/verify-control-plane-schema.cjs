@@ -25,6 +25,13 @@ const requiredTables = [
   "dsk_auth_rate_limits",
   "dsk_project_query_usage",
   "dsk_platform_logs",
+  "dsk_applications",
+  "dsk_application_members",
+  "dsk_application_roles",
+  "dsk_application_permissions",
+  "dsk_application_role_permissions",
+  "dsk_application_user_roles",
+  "dsk_application_audit_logs",
 ];
 
 if (!connectionString) {
@@ -76,8 +83,8 @@ async function main() {
     );
     assert.equal(
       migrationResult.rows[0].count,
-      8,
-      "Expected control-plane, authentication, SQL gateway, database-provider, and monitoring lifecycle migrations to be applied",
+      9,
+      "Expected control-plane, authentication, SQL gateway, database-provider, monitoring, and application access-control migrations to be applied",
     );
     const monitoringColumns = await client.query(
       `SELECT column_name FROM information_schema.columns
