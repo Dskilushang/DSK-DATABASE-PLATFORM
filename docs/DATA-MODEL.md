@@ -15,6 +15,22 @@ The initial schema is defined by [`apps/api/migrations/1797595916052_control-pla
 - `dsk_project_query_usage`: one current UTC-day row per project with request count, rows returned, response bytes and failed request count. It deliberately contains no SQL statement or customer result data.
 - `dsk_user_password_credentials`, `dsk_sessions`, `dsk_session_refresh_tokens`, `dsk_auth_action_tokens` and `dsk_auth_rate_limits`: native identity, password-hash, hashed-session/action-token and request-limit state.
 
+
+## Application identity and access control (migration 9)
+
+Migration `1797653000000_application-identity-access-control.sql` adds a reusable, application-scoped authorization model to the DSK control plane:
+
+- `dsk_applications`: registered application, unique slug, lifecycle status and explicit DSK owner.
+- `dsk_application_members`: active/suspended membership and application-level administration; separate from organization and project membership.
+- `dsk_application_roles`: roles scoped to one application, allowing MUZIK PULSE roles to remain independent from roles in other applications.
+- `dsk_application_permissions`: global permission vocabulary, reusable by applications.
+- `dsk_application_role_permissions`: permissions granted to a role within its application.
+- `dsk_application_user_roles`: application-scoped role assignments, optional expiry and assigning DSK user.
+- `dsk_application_audit_logs`: application-scoped security events with actor, subject, resource and bounded JSON metadata.
+
+The migration seeds permission definitions only; it does not create applications, users, memberships, roles, or assign privileges. Application owner creation, role bootstrap, membership changes and permission checks must be implemented in the API and performed transactionally. No customer database or Supabase project is modified by this control-plane migration. Platform, organization and project roles do not imply application roles.
+
+
 IDs are DSK-owned UUIDs. No platform owner, user, organization or project is seeded. Organization creation and its initial owner membership are inserted in the same transaction. Native DSK authentication is primary; Supabase Auth is an optional adapter. No existing identity receives a password credential from a migration.
 
 ## Runtime credentials and the data-plane boundary
