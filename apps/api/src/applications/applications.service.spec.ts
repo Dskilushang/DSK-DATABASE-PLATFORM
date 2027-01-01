@@ -58,7 +58,8 @@ describe("ApplicationsService access control", () => {
       .mockResolvedValueOnce({ rowCount: 1, rows: [] })
       .mockResolvedValueOnce({ rowCount: 1, rows: [] });
 
-    await expect(service.addMember(OWNER_ID, APP_ID, MEMBER_ID, "user")).rejects.toBeDefined();
+    await expect(service.addMember(OWNER_ID, APP_ID, MEMBER_ID, "user"))
+      .resolves.toMatchObject({ applicationId: APP_ID, userId: MEMBER_ID, role: "user", status: "active" });
     expect(query.mock.calls[0][0]).toContain("FOR UPDATE");
     expect(query.mock.calls[1][0]).toContain("dsk_application_members");
     expect(query.mock.calls[1][0]).toContain("dsk_application_user_roles");
