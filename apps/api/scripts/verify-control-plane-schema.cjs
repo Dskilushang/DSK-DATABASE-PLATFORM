@@ -83,7 +83,7 @@ async function main() {
     );
     assert.equal(
       migrationResult.rows[0].count,
-      9,
+      10,
       "Expected control-plane, authentication, SQL gateway, database-provider, monitoring, and application access-control migrations to be applied",
     );
     const monitoringColumns = await client.query(
@@ -148,6 +148,48 @@ async function main() {
       "INSERT INTO public.dsk_users DEFAULT VALUES RETURNING id",
     );
     const otherOrgMemberId = otherOrgMemberResult.rows[0].id;
+
+    const applicationResult = await client.query(
+      `INSERT INTO public.dsk_applications (slug, name, owner_user_id)
+       VALUES ($1, 'Audit immutability smoke test', $2) RETURNING id`,
+      [`audit-${randomUUID().replaceAll("-", "").slice(0, 12)}`, owner.id],
+    );
+    const applicationId = applicationResult.rows[0].id;
+    const auditResult = await client.query(
+      `INSERT INTO public.dsk_application_audit_logs
+         (application_id, actor_user_id, event_type, resource_type, resource_id)
+       VALUES ($1, $2, 'schema.verify', 'application', $1)
+       RETURNING id`,
+      [applicationId, owner.id],
+    );
+    const auditId = auditResult.rows[0].id;
+    await expectPostgresError(
+      client,
+      "immutable_application_audit_update_probe",
+      "55000",
+      () => client.query(
+        "UPDATE public.dsk_application_audit_logs SET event_type = 'tampered' WHERE id = $1",
+        [auditId],
+      ),
+    );
+    await expectPostgresError(
+      client,
+      "immutable_application_audit_delete_probe",
+      "55000",
+      () => client.query(
+        "DELETE FROM public.dsk_application_audit_logs WHERE id = $1",
+        [auditId],
+      ),
+    );
+    await expectPostgresError(
+      client,
+      "application_audit_parent_delete_probe",
+      "23503",
+      () => client.query(
+        "DELETE FROM public.dsk_applications WHERE id = $1",
+        [applicationId],
+      ),
+    );
 
     await client.query(
       `INSERT INTO public.dsk_platform_members
