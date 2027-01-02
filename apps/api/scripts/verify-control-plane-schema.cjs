@@ -158,9 +158,9 @@ async function main() {
     const auditResult = await client.query(
       `INSERT INTO public.dsk_application_audit_logs
          (application_id, actor_user_id, event_type, resource_type, resource_id)
-       VALUES ($1, $2, 'schema.verify', 'application', $1::text)
+       VALUES ($1, $2, 'schema.verify', 'application', $3)
        RETURNING id`,
-      [applicationId, owner.id],
+      [applicationId, owner.id, applicationId],
     );
     const auditId = auditResult.rows[0].id;
     await expectPostgresError(
