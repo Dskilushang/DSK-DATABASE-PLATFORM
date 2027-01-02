@@ -70,6 +70,14 @@ describe("NeonProjectProvisioner", () => {
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining("COMMENT ON ROLE"),
     );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "REVOKE CONNECT, TEMPORARY ON DATABASE \\"dsk_123e4567e89b42d3a456426614174000\\" FROM PUBLIC",
+      ),
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("GRANT CONNECT, TEMPORARY ON DATABASE"),
+    );
     expect(result.runtimePassword).not.toContain("owner:secret");
   });
 
