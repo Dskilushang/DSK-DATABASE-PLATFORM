@@ -408,6 +408,24 @@ async function main() {
       assert.equal(row.database_status, "active");
     }
 
+    const publicDatabasePrivileges = await setupClient.query(
+      `SELECT d.datname, acl.privilege_type
+       FROM pg_database AS d
+       CROSS JOIN LATERAL aclexplode(
+         COALESCE(d.datacl, acldefault('d', d.datdba))
+       ) AS acl
+       WHERE d.datname = ANY($1::text[])
+         AND acl.grantee = 0
+         AND acl.privilege_type IN ('CONNECT', 'TEMPORARY')
+       ORDER BY d.datname, acl.privilege_type`,
+      [[firstReference.databaseName, secondReference.databaseName]],
+    );
+    assert.deepEqual(
+      publicDatabasePrivileges.rows,
+      [],
+      "PUBLIC must not retain CONNECT or TEMPORARY on project databases",
+    );
+
     assert.equal(first.gateway, "ready");
     assert.equal(second.gateway, "ready");
     assert.equal("connectionString" in first, false, "runtime credentials must not be returned to clients");
